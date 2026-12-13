@@ -11,7 +11,7 @@ import { MailError, toMailError } from '../mail/errors.js';
 import { wrapUntrusted } from '../mail/format.js';
 import { deleteMessages, moveMessages, setFlags } from '../mail/ops/actions.js';
 import { getAttachment } from '../mail/ops/attachment.js';
-import { listFolders, resolveFolder, trashLikeFolders } from '../mail/ops/folders.js';
+import { junkLikeFolders, listFolders, resolveFolder, trashLikeFolders } from '../mail/ops/folders.js';
 import { getMessage } from '../mail/ops/message.js';
 import { searchMessages } from '../mail/ops/search.js';
 import { getThread } from '../mail/ops/thread.js';
@@ -64,7 +64,7 @@ const flagsShape = {
   add: z.array(z.enum(['seen', 'flagged'])).default([]),
   remove: z.array(z.enum(['seen', 'flagged'])).default([]),
 };
-const moveShape = { folder, uids, destination: z.string().min(1).describe('Folder path, or a role: archive, inbox, junk') };
+const moveShape = { folder, uids, destination: z.string().min(1).describe('Folder path, or a role: archive, inbox') };
 const deleteShape = { folder, uids };
 const composeShape = {
   to: addresses.describe('Recipient email addresses'),
@@ -133,10 +133,17 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
         `This mailbox has no recognisable Trash folder, so a move cannot be told apart from a deletion; moving messages needs the "full" permission level here, and the current level is "${levelOf(user)}". ${howToRaise(user, 'full')}`,
       );
     }
-    if (trash.has(await resolveFolder(client, destination))) {
+    const target = await resolveFolder(client, destination);
+    if (trash.has(target)) {
       throw new MailError(
         'PERMISSION_DENIED',
         `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise(user, 'full')}`,
+      );
+    }
+    if ((await junkLikeFolders(client)).has(target)) {
+      throw new MailError(
+        'PERMISSION_DENIED',
+        `Mail providers delete what is in Junk after a while, so moving messages there needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise(user, 'full')}`,
       );
     }
   }
@@ -203,7 +210,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     );
     server.registerTool(
       'move_messages',
-      { title: 'Move messages', description: 'Move messages to another folder. Use destination "archive" to archive. Moving to Trash needs the full permission level.', inputSchema: moveShape, annotations: WRITE },
+      { title: 'Move messages', description: 'Move messages to another folder. Use destination "archive" to archive. Moving to Trash or Junk needs the full permission level.', inputSchema: moveShape, annotations: WRITE },
       guarded<Args<typeof moveShape>>('move_messages', 'draft', true, (user, a) =>
         imap(user, async (c) => {
           await assertMayMoveTo(c, user, a.destination);

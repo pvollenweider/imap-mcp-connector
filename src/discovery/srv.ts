@@ -2,6 +2,9 @@ import { promises as dns, NODATA, NOTFOUND, type SrvRecord } from 'node:dns';
 import type { DiscoveryResult, Security } from '../types.js';
 
 type Resolver = (name: string) => Promise<SrvRecord[]>;
+
+// The default resolver waits several times five seconds per server, and sign-in waits on up to three lookups.
+const bounded = new dns.Resolver({ timeout: 2000, tries: 2 });
 type Lookup = { status: 'found'; record: SrvRecord } | { status: 'not_found' } | { status: 'error' };
 
 // Only these answers mean the record definitively does not exist; anything else (SERVFAIL, timeouts,
@@ -24,7 +27,7 @@ const host = (name: string) => name.replace(/\.$/, '');
 
 export async function resolveSrvSettings(
   domain: string,
-  resolve: Resolver = (n) => dns.resolveSrv(n),
+  resolve: Resolver = (n) => bounded.resolveSrv(n),
 ): Promise<DiscoveryResult> {
   const imap = await best(resolve, `_imaps._tcp.${domain}`);
   if (imap.status !== 'found') return imap;

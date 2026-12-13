@@ -4,11 +4,21 @@ import { convert } from 'html-to-text';
 export const MAX_BODY_BYTES = 50_000;
 const TAG = 'untrusted_email_content';
 
+const HIDDEN = [
+  '[hidden]',
+  '[style*="display:none" i]',
+  '[style*="display: none" i]',
+  '[style*="visibility:hidden" i]',
+  '[style*="visibility: hidden" i]',
+];
+
 export function htmlToText(html: string): string {
   return convert(html, {
     wordwrap: false,
     selectors: [
       { selector: 'img', format: 'skip' },
+      // Text the human reader never sees must not reach the model either: it is where instructions get hidden.
+      ...HIDDEN.map((selector) => ({ selector, format: 'skip' })),
       { selector: 'a', options: { hideLinkHrefIfSameAsText: true } },
     ],
   });
@@ -39,8 +49,10 @@ export function wrapUntrusted(text: string): string {
 
 export function formatAddress(a?: { name?: string; address?: string }): string {
   if (!a) return '';
-  if (a.name && a.address) return `${a.name} <${a.address}>`;
-  return a.address ?? a.name ?? '';
+  // The sender chooses the display name. Without these characters it cannot hold a second, forged "<address>".
+  const name = a.name?.replace(/[<>"\r\n]/g, '').trim();
+  if (name && a.address) return `${name} <${a.address}>`;
+  return a.address ?? name ?? '';
 }
 
 /** ISO-8601 string for a date-like value, or null when missing or unparseable. */

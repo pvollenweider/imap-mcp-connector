@@ -87,16 +87,19 @@ export function isPublicAddress(addr: string): boolean {
   return parsed.range() === 'unicast';
 }
 
+/** One text for a name that does not resolve and for one that resolves to a private address: the difference would let a visitor map internal names. */
+const unusableHost = (host: string) => `${host} cannot be used: it does not resolve to a public address.`;
+
 /** Resolves a host, requires every address to be public, and returns the one to connect to (IPv4 preferred). */
 async function vetPublicHost(host: string, lookup: LookupAll): Promise<string> {
   let addresses: { address: string }[];
   try {
     addresses = await lookup(host);
   } catch {
-    throw new GuardError(`Could not resolve ${host}.`);
+    throw new GuardError(unusableHost(host));
   }
   if (addresses.length === 0 || addresses.some((a) => !isPublicAddress(a.address))) {
-    throw new GuardError(`${host} resolves to a private or reserved address, which this instance does not allow.`);
+    throw new GuardError(unusableHost(host));
   }
   return (addresses.find((a) => isIPv4(a.address)) ?? addresses[0]).address;
 }

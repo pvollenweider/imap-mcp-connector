@@ -32,6 +32,13 @@ const NAME_FALLBACK: Record<FolderRole, string[]> = {
   all: ['all mail'],
 };
 
+/**
+ * Localized names (French, German) that only widen the permission checks below. resolveRole keeps the English list:
+ * a guess there picks a destination, while a guess here only refuses a move.
+ */
+const LOCALIZED_TRASH = ['corbeille', 'messages effacés', 'messages effaces', 'éléments supprimés', 'papierkorb', 'gelöschte elemente', 'gelöschte objekte'];
+const LOCALIZED_JUNK = ['courrier indésirable', 'indésirables', 'pourriel', 'pourriels', 'junk-e-mail', 'werbung'];
+
 function roleOf(folder: ListResponse): FolderRole | null {
   if (folder.specialUse && SPECIAL_USE[folder.specialUse]) return SPECIAL_USE[folder.specialUse];
   if (folder.path.toUpperCase() === 'INBOX') return 'inbox';
@@ -68,17 +75,27 @@ export async function resolveRole(client: ImapFlow, role: FolderRole): Promise<s
   throw new MailError('NOT_FOUND', `This mailbox has no ${role} folder.`);
 }
 
+/** The folders that carry a role flag or one of its common names as last path segment, and the folders below them. */
+async function foldersLike(client: ImapFlow, flag: string, names: string[]): Promise<Set<string>> {
+  const folders = await client.list();
+  const leaf = (f: ListResponse) => (f.delimiter ? f.path.split(f.delimiter).pop()! : f.path).normalize('NFC').toLowerCase();
+  const roots = folders.filter((f) => f.specialUse === flag || names.includes(leaf(f)));
+  const below = (f: ListResponse) => roots.some((r) => r.delimiter && f.path.startsWith(r.path + r.delimiter));
+  return new Set(folders.filter((f) => roots.includes(f) || below(f)).map((f) => f.path));
+}
+
 /**
  * Every folder a move into which amounts to a deletion: any folder the server or imapflow marks as Trash, any folder
  * whose last path segment is a common Trash name at any depth ("INBOX.Trash"), and the folders below those.
  * Wider than resolveRole on purpose: this set backs a permission check, so a false match only refuses a move.
  */
-export async function trashLikeFolders(client: ImapFlow): Promise<Set<string>> {
-  const folders = await client.list();
-  const leaf = (f: ListResponse) => (f.delimiter ? f.path.split(f.delimiter).pop()! : f.path).toLowerCase();
-  const roots = folders.filter((f) => f.specialUse === '\\Trash' || NAME_FALLBACK.trash.includes(leaf(f)));
-  const below = (f: ListResponse) => roots.some((r) => r.delimiter && f.path.startsWith(r.path + r.delimiter));
-  return new Set(folders.filter((f) => roots.includes(f) || below(f)).map((f) => f.path));
+export function trashLikeFolders(client: ImapFlow): Promise<Set<string>> {
+  return foldersLike(client, '\\Trash', [...NAME_FALLBACK.trash, ...LOCALIZED_TRASH]);
+}
+
+/** The same for Junk: providers empty it on their own after a while, and a move there also trains the spam filter. */
+export function junkLikeFolders(client: ImapFlow): Promise<Set<string>> {
+  return foldersLike(client, '\\Junk', [...NAME_FALLBACK.junk, ...LOCALIZED_JUNK]);
 }
 
 /** Accepts a folder path from list_folders, or a role name like "trash". Exact paths win over roles. */

@@ -84,6 +84,19 @@ describe('format', () => {
     expect(formatAddress(undefined)).toBe('');
   });
 
+  it('keeps a display name from imitating a second address', () => {
+    expect(formatAddress({ name: 'Boss <boss@corp.com>', address: 'evil@x.org' })).toBe('Boss boss@corp.com <evil@x.org>');
+    expect(formatAddress({ name: '<>', address: 'evil@x.org' })).toBe('evil@x.org');
+    expect(formatAddress({ name: 'A\r\nB "C"', address: 'a@x.org' })).toBe('AB C <a@x.org>');
+  });
+
+  it('drops text hidden from the human reader', () => {
+    const html =
+      '<p>Visible</p><div style="display:none">H1</div><span style="DISPLAY: NONE;color:red">H2</span>' +
+      '<p hidden>H3</p><div style="visibility:hidden">H4</div><p style="font-size:0.9em">Small</p>';
+    expect(htmlToText(html)).toBe('Visible\n\nSmall');
+  });
+
   it('parses message ids from headers', () => {
     expect(parseMessageIds('References: <a@x>\r\n <b@y> <c@z>\r\n')).toEqual(['<a@x>', '<b@y>', '<c@z>']);
     expect(parseMessageIds('')).toEqual([]);
