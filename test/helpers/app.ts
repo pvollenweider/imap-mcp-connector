@@ -14,7 +14,7 @@ export function testApp(overrides: Partial<AppDeps> = {}, env: Record<string, st
     config,
     db,
     pool: new MailPool({ db, key: config.encryptionKey, signInUrl: signInUrl(config) }),
-    provider: new SqliteOAuthProvider(db),
+    provider: new SqliteOAuthProvider(db, Date.now, config.allowedRedirectUris),
     smtpFactory: defaultSmtpFactory,
     discover: async () => ({
       imapHost: 'imap.x.org', imapPort: 993, imapSecurity: 'tls',

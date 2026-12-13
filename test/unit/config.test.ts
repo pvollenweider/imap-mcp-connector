@@ -27,6 +27,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig(testEnv({ MAX_PERMISSION_LEVEL: 'admin' }))).toThrow(/MAX_PERMISSION_LEVEL/);
   });
 
+  it('reads ALLOWED_REDIRECT_URIS without changing case and rejects invalid URLs', () => {
+    expect(loadConfig(testEnv()).allowedRedirectUris).toEqual([]);
+    const c = loadConfig(testEnv({ ALLOWED_REDIRECT_URIS: ' https://App.example/Callback , https://b.example/cb,' }));
+    expect(c.allowedRedirectUris).toEqual(['https://App.example/Callback', 'https://b.example/cb']);
+    expect(() => loadConfig(testEnv({ ALLOWED_REDIRECT_URIS: 'not a url' }))).toThrow(/ALLOWED_REDIRECT_URIS/);
+  });
+
   it('requires PUBLIC_URL', () => {
     expect(() => loadConfig(testEnv({ PUBLIC_URL: undefined }))).toThrow(ConfigError);
   });

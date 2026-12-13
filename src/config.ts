@@ -8,6 +8,8 @@ export interface Config {
   allowedEmailDomains: string[];
   allowedImapHosts: string[];
   allowPrivateHosts: boolean;
+  /** Exact OAuth redirect URIs a client may register; empty means any (open dynamic registration). */
+  allowedRedirectUris: string[];
   /** Highest permission level any user may have; a higher stored choice is treated as this level. */
   maxPermissionLevel: PermissionLevel;
   defaultSendLimitPerHour: number;
@@ -68,6 +70,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
 
+  // Not lowercased like the other lists: URI paths are case-sensitive and are compared exactly.
+  const allowedRedirectUris = (env.ALLOWED_REDIRECT_URIS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  for (const uri of allowedRedirectUris) {
+    if (!URL.canParse(uri)) throw new ConfigError(`ALLOWED_REDIRECT_URIS contains an invalid URL: ${uri}`);
+  }
+
   const maxPermissionLevel = env.MAX_PERMISSION_LEVEL?.trim().toLowerCase() || 'full';
   if (!isPermissionLevel(maxPermissionLevel)) {
     throw new ConfigError(`MAX_PERMISSION_LEVEL must be one of: ${PERMISSION_LEVELS.join(', ')}`);
@@ -80,6 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmailDomains,
     allowedImapHosts,
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
+    allowedRedirectUris,
     maxPermissionLevel,
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',

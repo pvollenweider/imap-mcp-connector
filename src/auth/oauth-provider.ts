@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
 import type { OAuthRegisteredClientsStore } from '@modelcontextprotocol/sdk/server/auth/clients.js';
-import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { InvalidClientMetadataError, InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { AuthorizationParams, OAuthServerProvider } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import type {
@@ -26,12 +26,29 @@ export class SqliteOAuthProvider implements OAuthServerProvider {
   constructor(
     private readonly db: Db,
     private readonly now: () => number = Date.now,
+    /** Exact redirect URIs clients may use; empty allows any. */
+    private readonly allowedRedirectUris: string[] = [],
   ) {}
+
+  /**
+   * With open registration anyone can register a client named like a trusted app that redirects to their own site,
+   * and then send its authorization link to a signed-in user. Limiting redirect URIs to known apps closes that.
+   */
+  private redirectUrisAllowed(uris: readonly string[]): boolean {
+    return this.allowedRedirectUris.length === 0 || uris.every((uri) => this.allowedRedirectUris.includes(uri));
+  }
 
   get clientsStore(): OAuthRegisteredClientsStore {
     return {
-      getClient: (clientId: string) => getClient(this.db, clientId),
+      getClient: (clientId: string) => {
+        const client = getClient(this.db, clientId);
+        // Also hides clients registered before the list was set or changed.
+        return client && this.redirectUrisAllowed(client.redirect_uris) ? client : undefined;
+      },
       registerClient: (client: RegisterClientInput) => {
+        if (!this.redirectUrisAllowed(client.redirect_uris)) {
+          throw new InvalidClientMetadataError('redirect_uris contains a URI this server does not allow');
+        }
         const given = client as Partial<OAuthClientInformationFull>;
         const full: OAuthClientInformationFull = {
           ...client,

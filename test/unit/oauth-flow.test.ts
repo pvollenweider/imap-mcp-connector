@@ -1,6 +1,8 @@
 import pkceChallenge from 'pkce-challenge';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
+import { insertClient } from '../../src/db/oauth.js';
 import { csrfFrom, testApp } from '../helpers/app.js';
 
 const REDIRECT = 'http://localhost:9999/callback';
@@ -119,6 +121,33 @@ describe('OAuth flow', () => {
       code_challenge, code_challenge_method: 'S256',
     });
     expect(res.status).toBe(400);
+  });
+
+  describe('with ALLOWED_REDIRECT_URIS', () => {
+    const ALLOWED = 'https://claude.ai/api/mcp/auth_callback';
+
+    it('registers only clients whose redirect URIs are all listed', async () => {
+      const { app } = testApp({}, { ALLOWED_REDIRECT_URIS: ALLOWED });
+      const ok = await request(app).post('/register').send({ redirect_uris: [ALLOWED], client_name: 'Claude', token_endpoint_auth_method: 'none' });
+      expect(ok.status).toBe(201);
+      const lookalike = await request(app)
+        .post('/register')
+        .send({ redirect_uris: [ALLOWED, 'https://evil.example/cb'], client_name: 'Claude', token_endpoint_auth_method: 'none' });
+      expect(lookalike.status).toBe(400);
+      expect(lookalike.body.error).toBe('invalid_client_metadata');
+      const prefix = await request(app).post('/register').send({ redirect_uris: [`${ALLOWED}/extra`], token_endpoint_auth_method: 'none' });
+      expect(prefix.status).toBe(400);
+    });
+
+    it('no longer authorizes a client registered before the list was set', async () => {
+      const { app, deps } = testApp({}, { ALLOWED_REDIRECT_URIS: ALLOWED });
+      insertClient(deps.db, { client_id: 'old', redirect_uris: ['https://evil.example/cb'], client_name: 'Claude' } as OAuthClientInformationFull);
+      const res = await request(app).get('/authorize').query({
+        client_id: 'old', redirect_uri: 'https://evil.example/cb', response_type: 'code', code_challenge: 'c', code_challenge_method: 'S256',
+      });
+      expect(res.status).toBe(400);
+      expect(res.headers.location).toBeUndefined();
+    });
   });
 
   it('shows an error page for an unknown consent request', async () => {
