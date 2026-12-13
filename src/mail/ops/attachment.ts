@@ -1,7 +1,7 @@
 import type { ImapFlow } from 'imapflow';
-import { extractText, getDocumentProxy } from 'unpdf';
 import { MailError } from '../errors.js';
 import { htmlToText, truncateUtf8 } from '../format.js';
+import { extractPdfText, PdfExtractionError } from '../pdf.js';
 import { resolveFolder } from './folders.js';
 import { downloadPart, scanStructure } from './message.js';
 
@@ -24,16 +24,6 @@ function textKind(contentType: string, filename: string): TextKind | null {
   if (type.startsWith('text/') || ['application/json', 'application/xml', 'application/csv'].includes(type)) return 'text';
   if (type === 'application/pdf' || filename.toLowerCase().endsWith('.pdf')) return 'pdf';
   return null;
-}
-
-async function pdfText(buf: Buffer): Promise<string> {
-  const pdf = await getDocumentProxy(new Uint8Array(buf));
-  try {
-    const { text } = await extractText(pdf, { mergePages: true });
-    return text;
-  } finally {
-    await pdf.loadingTask.destroy();
-  }
 }
 
 /** Decodes bytes with the declared charset, falling back to UTF-8 for missing or unsupported labels. */
@@ -69,9 +59,13 @@ export async function getAttachment(
     let raw: string;
     if (kind === 'pdf') {
       try {
-        raw = await pdfText(data);
-      } catch {
-        return { ...base, text: null, truncated: false, note: 'PDF could not be read (corrupt or password-protected).' };
+        raw = await extractPdfText(data);
+      } catch (err) {
+        const note =
+          err instanceof PdfExtractionError && err.reason !== 'unreadable'
+            ? 'PDF could not be read within the time and memory allowed for attachments.'
+            : 'PDF could not be read (corrupt or password-protected).';
+        return { ...base, text: null, truncated: false, note };
       }
     } else {
       // Use the charset imapflow reports for the downloaded bytes, not the declared one: imapflow has already
