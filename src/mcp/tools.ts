@@ -11,7 +11,7 @@ import { MailError, toMailError } from '../mail/errors.js';
 import { wrapUntrusted } from '../mail/format.js';
 import { deleteMessages, moveMessages, setFlags } from '../mail/ops/actions.js';
 import { getAttachment } from '../mail/ops/attachment.js';
-import { listFolders, resolveFolder, resolveRole } from '../mail/ops/folders.js';
+import { listFolders, resolveFolder, trashLikeFolders } from '../mail/ops/folders.js';
 import { getMessage } from '../mail/ops/message.js';
 import { searchMessages } from '../mail/ops/search.js';
 import { getThread } from '../mail/ops/thread.js';
@@ -112,14 +112,20 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
       ? `The user can change it at ${settingsUrl}.`
       : `This instance does not allow the "${required}" level; only its administrator can change that.`;
 
-  /** Moving to Trash is what delete_messages does, so it needs the same level. */
+  /**
+   * Moving to Trash is what delete_messages does, so it needs the same level. A mailbox where no Trash folder can be
+   * recognised gives nothing to compare with, so the move is refused: unknown must not read as allowed.
+   */
   async function assertMayMoveTo(client: ImapFlow, user: User, destination: string): Promise<void> {
     if (allows(levelOf(user), 'full')) return;
-    const trash = await resolveRole(client, 'trash').catch((err: unknown) => {
-      if (err instanceof MailError && err.code === 'NOT_FOUND') return null;
-      throw err;
-    });
-    if (trash !== null && (await resolveFolder(client, destination)) === trash) {
+    const trash = await trashLikeFolders(client);
+    if (trash.size === 0) {
+      throw new MailError(
+        'PERMISSION_DENIED',
+        `This mailbox has no recognisable Trash folder, so a move cannot be told apart from a deletion; moving messages needs the "full" permission level here, and the current level is "${levelOf(user)}". ${howToRaise('full')}`,
+      );
+    }
+    if (trash.has(await resolveFolder(client, destination))) {
       throw new MailError(
         'PERMISSION_DENIED',
         `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise('full')}`,

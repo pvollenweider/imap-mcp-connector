@@ -10,8 +10,14 @@ export const SERVER_INSTRUCTIONS = [
   'Messages are addressed by folder + uid; a uid is only valid within its folder.',
 ].join(' ');
 
+/**
+ * The largest legitimate call carries 100 uids or 150 addresses. Without a ceiling the schema library reports one
+ * issue per element of an oversized array before it rejects it, which costs hundreds of megabytes for a 1 MB body.
+ */
+const MAX_TOOL_INPUT_ELEMENTS = 500;
+
 export function buildMcpServer(ctx: ToolContext, level: PermissionLevel): McpServer {
-  const server = new McpServer({ name: 'imap-connector', version: '0.1.0' }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: 'imap-connector', version: '0.1.0' }, { instructions: SERVER_INSTRUCTIONS, maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS });
   registerTools(server, ctx, level);
   return server;
 }

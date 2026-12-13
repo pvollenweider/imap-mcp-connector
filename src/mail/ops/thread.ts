@@ -48,14 +48,22 @@ async function gmailThread(client: ImapFlow, folder: string, uid: number): Promi
   return [{ folder, uid }, ...uids.map((u) => ({ folder: allMail, uid: u }))];
 }
 
+/**
+ * The Message-IDs to search a conversation by. The envelope gives In-Reply-To and Message-ID as raw header text, and
+ * SEARCH HEADER matches substrings: an In-Reply-To of "@" would match the whole mailbox. Only complete <id> tokens
+ * are kept, as for References.
+ */
+export function threadSearchIds(referencesHeader: string, inReplyTo?: string, messageId?: string): string[] {
+  const all = [...new Set(parseMessageIds(`${referencesHeader} ${inReplyTo ?? ''} ${messageId ?? ''}`))];
+  // Keep the root (first reference) plus the newest ids so long threads still reach their start.
+  return all.length > MAX_IDS ? [all[0], ...all.slice(-(MAX_IDS - 1))] : all;
+}
+
 async function headerThread(client: ImapFlow, folder: string, uid: number): Promise<Location[]> {
   const ids = await withFolder(client, folder, async () => {
     const msg = await client.fetchOne(String(uid), { uid: true, envelope: true, headers: ['references'] }, { uid: true });
     if (!msg) throw new MailError('NOT_FOUND', `Message ${uid} was not found in ${folder}.`);
-    const refs = parseMessageIds(msg.headers?.toString('utf8') ?? '');
-    const all = [...new Set([...refs, msg.envelope?.inReplyTo, msg.envelope?.messageId].filter((v): v is string => Boolean(v)))];
-    // Keep the root (first reference) plus the newest ids so long threads still reach their start.
-    return all.length > MAX_IDS ? [all[0], ...all.slice(-(MAX_IDS - 1))] : all;
+    return threadSearchIds(msg.headers?.toString('utf8') ?? '', msg.envelope?.inReplyTo, msg.envelope?.messageId);
   });
   if (ids.length === 0) return [{ folder, uid }];
 

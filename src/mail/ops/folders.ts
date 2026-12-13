@@ -68,6 +68,19 @@ export async function resolveRole(client: ImapFlow, role: FolderRole): Promise<s
   throw new MailError('NOT_FOUND', `This mailbox has no ${role} folder.`);
 }
 
+/**
+ * Every folder a move into which amounts to a deletion: any folder the server or imapflow marks as Trash, any folder
+ * whose last path segment is a common Trash name at any depth ("INBOX.Trash"), and the folders below those.
+ * Wider than resolveRole on purpose: this set backs a permission check, so a false match only refuses a move.
+ */
+export async function trashLikeFolders(client: ImapFlow): Promise<Set<string>> {
+  const folders = await client.list();
+  const leaf = (f: ListResponse) => (f.delimiter ? f.path.split(f.delimiter).pop()! : f.path).toLowerCase();
+  const roots = folders.filter((f) => f.specialUse === '\\Trash' || NAME_FALLBACK.trash.includes(leaf(f)));
+  const below = (f: ListResponse) => roots.some((r) => r.delimiter && f.path.startsWith(r.path + r.delimiter));
+  return new Set(folders.filter((f) => roots.includes(f) || below(f)).map((f) => f.path));
+}
+
 /** Accepts a folder path from list_folders, or a role name like "trash". Exact paths win over roles. */
 export async function resolveFolder(client: ImapFlow, nameOrRole: string): Promise<string> {
   const lower = nameOrRole.toLowerCase();
