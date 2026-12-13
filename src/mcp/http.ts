@@ -5,6 +5,7 @@ import express, { Router } from 'express';
 import type { AppDeps } from '../app.js';
 import { mcpUrl } from '../config.js';
 import { findUserById } from '../db/users.js';
+import { isAllowedEmail } from '../guard.js';
 import { effectiveLevel } from './levels.js';
 import { buildMcpServer } from './server.js';
 
@@ -20,6 +21,12 @@ export function mcpRouter(deps: AppDeps): Router {
     const user = findUserById(deps.db, userId);
     if (!user) {
       res.status(401).json({ error: 'invalid_token', error_description: 'Account no longer exists' });
+      return;
+    }
+    // The mail guard only runs when a new mail connection opens, and a cached one can stay open while it is in
+    // use. Checking here makes removing an address from ALLOWED_EMAILS take effect on the very next request.
+    if (!isAllowedEmail(deps.config, user.email)) {
+      res.status(403).json({ error: 'access_denied', error_description: 'This email address is not allowed on this instance' });
       return;
     }
     const server = buildMcpServer(

@@ -9,6 +9,7 @@ describe('loadConfig', () => {
     expect(c.encryptionKey.equals(TEST_KEY)).toBe(true);
     expect(c.allowedImapHosts).toEqual(['*']);
     expect(c.allowedEmailDomains).toEqual([]);
+    expect(c.allowedEmails).toEqual([]);
     expect(c.allowPrivateHosts).toBe(false);
     expect(c.defaultSendLimitPerHour).toBe(20);
     expect(c.maxPermissionLevel).toBe('full');

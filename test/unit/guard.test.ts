@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GuardError, guardMailSettings, guardStoredUser, isAllowed, isListedImapHost, isPublicAddress, isTrustedServer,
+  GuardError, guardMailSettings, guardStoredUser, isAllowed, isAllowedEmail, isListedImapHost, isPublicAddress, isTrustedServer,
 } from '../../src/guard.js';
 import { createTestUser, testDb } from '../helpers/db.js';
 import type { MailServerSettings } from '../../src/types.js';
@@ -41,6 +41,35 @@ describe('isAllowed', () => {
     const c = testConfig({ ALLOWED_EMAIL_DOMAINS: 'example.com', ALLOWED_IMAP_HOSTS: '*' });
     expect(isAllowed(c, 'a@example.com', 'imap.anything.net')).toBe(true);
     expect(isAllowed(c, 'a@x.org', 'imap.anything.net')).toBe(false);
+  });
+});
+
+describe('ALLOWED_EMAILS', () => {
+  const settings = { imapHost: 'imap.example.com', imapPort: 993, imapSecurity: 'tls' as const, smtpHost: 'imap.example.com', smtpPort: 587, smtpSecurity: 'starttls' as const, autoSavesSent: false };
+  const lookup = async () => [{ address: '93.184.216.34' }];
+
+  it('does not restrict when unset', () => {
+    expect(isAllowedEmail(testConfig(), 'anyone@x.org')).toBe(true);
+  });
+
+  it('admits only the listed addresses, ignoring case', () => {
+    const c = testConfig({ ALLOWED_EMAILS: ' Me@Example.com , other@example.com' });
+    expect(isAllowedEmail(c, 'me@example.com')).toBe(true);
+    expect(isAllowedEmail(c, 'ME@EXAMPLE.COM')).toBe(true);
+    expect(isAllowedEmail(c, 'sibling@example.com')).toBe(false);
+    expect(isAllowedEmail(c, 'me@example.com.evil.net')).toBe(false);
+  });
+
+  it('refuses another mailbox of an allowed domain before any DNS lookup', async () => {
+    const c = testConfig({ ALLOWED_EMAIL_DOMAINS: 'example.com', ALLOWED_EMAILS: 'me@example.com' });
+    await expect(guardMailSettings(c, 'me@example.com', settings, lookup)).resolves.toMatchObject({ imap: '93.184.216.34' });
+    const neverLookup = async () => { throw new Error('no lookup expected'); };
+    await expect(guardMailSettings(c, 'sibling@example.com', settings, neverLookup)).rejects.toThrow(/email address is not allowed/);
+  });
+
+  it('still requires the domain and host lists to pass', async () => {
+    const c = testConfig({ ALLOWED_EMAIL_DOMAINS: 'example.com', ALLOWED_IMAP_HOSTS: 'imap.example.com', ALLOWED_EMAILS: 'me@example.com,me@x.org' });
+    await expect(guardMailSettings(c, 'me@x.org', settings, lookup)).rejects.toThrow(/mail server is not allowed/);
   });
 });
 
@@ -151,5 +180,13 @@ describe('guardStoredUser', () => {
     await expect(guardStoredUser(testConfig(), user, publicLookup)).resolves.not.toThrow();
     const c = testConfig({ ALLOWED_IMAP_HOSTS: 'imap.gmail.com' });
     await expect(guardStoredUser(c, user, publicLookup)).rejects.toThrow(/not allowed/);
+  });
+
+  it('refuses an existing account whose address is no longer in ALLOWED_EMAILS', async () => {
+    const user = createTestUser(testDb(), { email: 'a@example.com', settingsSource: 'discovered' });
+    await expect(guardStoredUser(testConfig({ ALLOWED_EMAILS: 'a@example.com' }), user, publicLookup)).resolves.not.toThrow();
+    await expect(guardStoredUser(testConfig({ ALLOWED_EMAILS: 'b@example.com' }), user, publicLookup)).rejects.toThrow(
+      /email address is not allowed/,
+    );
   });
 });

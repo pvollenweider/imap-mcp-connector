@@ -53,6 +53,7 @@ Lost it? Create a new one and sign in again. The stored password is replaced.
 | `ENCRYPTION_KEY` | yes | 32 random bytes, base64. Encrypts stored mail passwords. **Back it up**: if it is lost, users must sign in again. |
 | `SESSION_SECRET` | yes | ≥ 32 characters, signs session cookies. |
 | `ALLOWED_EMAIL_DOMAINS` | at least one of these | Comma-separated email domains allowed to sign in. |
+| `ALLOWED_EMAILS` | no (any) | Comma-separated exact email addresses allowed to sign in, in addition to the two lists around this one. Use it when only some mailboxes of a domain should have access. Removing an address stops its account at the next mail connection. |
 | `ALLOWED_IMAP_HOSTS` | at least one of these | Comma-separated IMAP hosts allowed; `*` allows any public server that auto-discovery finds. Hand-entered servers must be listed by name. |
 | `ALLOW_PRIVATE_HOSTS` | no (`false`) | Allow mail servers on private networks and unencrypted connections. |
 | `MAIL_PRESETS` | no | JSON object mapping an email domain to its mail server, used instead of auto-discovery for that domain. See below. |

@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { setPermissionLevel } from '../../src/db/users.js';
 import { MailPool } from '../../src/mail/pool.js';
@@ -6,7 +7,9 @@ import { defaultSmtpFactory } from '../../src/mail/smtp.js';
 import { allows, effectiveLevel } from '../../src/mcp/levels.js';
 import { registerTools } from '../../src/mcp/tools.js';
 import { TEST_KEY, testConfig } from '../helpers/config.js';
+import { testApp } from '../helpers/app.js';
 import { createTestUser, testDb } from '../helpers/db.js';
+import { issueAccessToken } from '../helpers/oauth.js';
 
 type Handler = (args: unknown) => Promise<{ isError?: boolean; content: { text: string }[] }>;
 
@@ -61,5 +64,26 @@ describe('registerTools', () => {
     const result = await handlers.get('create_draft')!({ to: [], subject: 's', body: 'x' });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/^PERMISSION_DENIED: .*http:\/\/localhost:3000\/settings/);
+  });
+});
+
+describe('POST /mcp', () => {
+  const call = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+
+  it('refuses a valid token whose account address is not in ALLOWED_EMAILS', async () => {
+    const { app, deps } = testApp({}, { ALLOWED_EMAILS: 'someone-else@x.org' });
+    const user = createTestUser(deps.db);
+    const token = await issueAccessToken(deps.provider, user.id);
+    const res = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(call);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('access_denied');
+  });
+
+  it('serves the same token when the address is listed', async () => {
+    const { app, deps } = testApp();
+    const user = createTestUser(deps.db);
+    const token = await issueAccessToken(deps.provider, user.id);
+    const res = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(call);
+    expect(res.status).toBe(200);
   });
 });

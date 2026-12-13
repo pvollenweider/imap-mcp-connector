@@ -15,6 +15,14 @@ export type LookupAll = (host: string) => Promise<{ address: string }[]>;
 const defaultLookup: LookupAll = (host) => dns.lookup(host, { all: true });
 
 /**
+ * A set ALLOWED_EMAILS admits only those exact addresses. A domain allowlist alone lets every mailbox of the
+ * domain create an account, which is too wide when the instance is meant for some of its users only.
+ */
+export function isAllowedEmail(config: Config, email: string): boolean {
+  return config.allowedEmails.length === 0 || config.allowedEmails.includes(email.trim().toLowerCase());
+}
+
+/**
  * Both allowlists must pass: a set ALLOWED_EMAIL_DOMAINS restricts who may sign in, and a set
  * ALLOWED_IMAP_HOSTS (other than "*") restricts which servers they may use. An empty list does not restrict.
  */
@@ -88,6 +96,9 @@ export async function guardMailSettings(
   settings: MailServerSettings,
   lookup: LookupAll = defaultLookup,
 ): Promise<PinnedAddresses> {
+  if (!isAllowedEmail(config, email)) {
+    throw new GuardError('This email address is not allowed on this instance. Ask the administrator.');
+  }
   if (!isAllowed(config, email, settings.imapHost)) {
     throw new GuardError('This mail server is not allowed on this instance. Ask the administrator.');
   }
