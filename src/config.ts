@@ -11,6 +11,10 @@ export interface Config {
   allowedEmails: string[];
   allowedImapHosts: string[];
   allowedSmtpHosts: string[];
+  /** Text shown under the sign-in form in place of the generic provider help. */
+  loginHelp: string | null;
+  /** Language tag of loginHelp when it differs from the English of the pages, for screen readers. */
+  loginHelpLang: string | null;
   allowPrivateHosts: boolean;
   /** Administrator-set server settings per email domain; they replace auto-discovery for those domains. */
   mailPresets: Record<string, MailServerSettings>;
@@ -26,6 +30,27 @@ export interface Config {
 
 export class ConfigError extends Error {
   override name = 'ConfigError';
+}
+
+const MAX_LOGIN_HELP = 500;
+
+function loginHelp(value: string | undefined): string | null {
+  const text = value?.trim();
+  if (!text) return null;
+  if (text.length > MAX_LOGIN_HELP) throw new ConfigError(`LOGIN_HELP must be at most ${MAX_LOGIN_HELP} characters`);
+  return text;
+}
+
+function languageTag(value: string | undefined): string | null {
+  const tag = value?.trim();
+  if (!tag) return null;
+  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag)) throw new ConfigError('LOGIN_HELP_LANG must be a language tag such as "fr" or "fr-CH"');
+  return tag;
+}
+
+/** Sign-in is limited to listed addresses or domains: the instance is not a public service and its pages say so. */
+export function isRestricted(config: Pick<Config, 'allowedEmails' | 'allowedEmailDomains'>): boolean {
+  return config.allowedEmails.length > 0 || config.allowedEmailDomains.length > 0;
 }
 
 function list(value: string | undefined): string[] {
@@ -128,6 +153,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmails: list(env.ALLOWED_EMAILS),
     allowedImapHosts,
     allowedSmtpHosts: list(env.ALLOWED_SMTP_HOSTS),
+    loginHelp: loginHelp(env.LOGIN_HELP),
+    loginHelpLang: languageTag(env.LOGIN_HELP_LANG),
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
     mailPresets: mailPresets(env.MAIL_PRESETS),
     allowedRedirectUris,

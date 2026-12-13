@@ -24,6 +24,29 @@ describe('web', () => {
     expect((await request(app).get('/.well-known/oauth-authorization-server')).status).toBe(200);
   });
 
+  it('presents an open instance as a service anyone can sign in to', async () => {
+    const { app } = testApp();
+    const page = (await request(app).get('/login')).text;
+    expect(page).toContain('Connect your mailbox to AI');
+    expect(page).toContain('Gmail');
+  });
+
+  it('presents a restricted instance as private, without the provider help', async () => {
+    const { app } = testApp({}, { ALLOWED_EMAILS: 'alice@x.org' });
+    const page = (await request(app).get('/login')).text;
+    expect(page).toContain('<title>Private mail connector');
+    expect(page).toContain('This is a private instance.');
+    expect(page).not.toContain('Connect your mailbox to AI');
+    expect(page).not.toContain('Gmail');
+  });
+
+  it('shows the administrator help text escaped, with its language, in place of the provider help', async () => {
+    const { app } = testApp({}, { LOGIN_HELP: 'Utilise un <b>mot de passe</b> d\'appareil.', LOGIN_HELP_LANG: 'fr' });
+    const page = (await request(app).get('/login')).text;
+    expect(page).toContain('<p lang="fr">Utilise un &lt;b&gt;mot de passe&lt;/b&gt; d&#39;appareil.</p>');
+    expect(page).not.toContain('Gmail');
+  });
+
   it('serves a health check', async () => {
     const { app } = testApp();
     const res = await request(app).get('/healthz');

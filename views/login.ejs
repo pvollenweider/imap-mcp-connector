@@ -1,8 +1,16 @@
 <%- include('partials/head', { title }) %>
+<% if (restricted) { %>
+<h1>Private mail connector</h1>
+<p class="muted">This is a private instance. Only addresses authorised by its administrator can sign in.</p>
+<% } else { %>
 <h1>Connect your mailbox to AI</h1>
 <p class="muted">Sign in with your email address and mail password. Your first sign-in creates your account on this server.</p>
+<% } %>
 <% if (deleted) { %><p class="ok">Your account and stored credentials were deleted.</p><% } %>
 <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+<% if (loginHelp) { %>
+<div class="card muted"><p<% if (loginHelpLang) { %> lang="<%= loginHelpLang %>"<% } %>><%= loginHelp %></p></div>
+<% } %>
 <form method="post" action="/login" class="card">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <input type="hidden" name="next" value="<%= next %>">
@@ -31,6 +39,7 @@
   <% } %>
   <button type="submit">Sign in</button>
 </form>
+<% if (!restricted && !loginHelp) { %>
 <div class="card muted">
   <p><strong>Gmail, iCloud, Yahoo and others need an app password</strong> instead of your normal password:
     <a href="https://myaccount.google.com/apppasswords">Gmail</a> ·
@@ -39,4 +48,5 @@
     Lost it? Create a new one and sign in with it.</p>
   <p>Outlook.com and Microsoft 365 are not supported yet.</p>
 </div>
+<% } %>
 <%- include('partials/foot') %>

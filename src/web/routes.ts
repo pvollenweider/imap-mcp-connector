@@ -47,7 +47,7 @@ interface LoginView {
 
 function renderLogin(req: Request, res: Response, view: LoginView): void {
   res.status(view.status ?? 200).render('login', {
-    title: 'Sign in',
+    title: req.app.locals.restricted ? 'Private mail connector' : 'Sign in',
     csrf: csrfToken(req),
     next: safeNext(view.next ?? req.query.next, ''),
     email: view.email ?? '',

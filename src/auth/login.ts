@@ -1,4 +1,4 @@
-import type { Config } from '../config.js';
+import { isRestricted, type Config } from '../config.js';
 import { encryptSecret } from '../crypto.js';
 import { deleteLoginAttempt, loginFailuresSince, recordLoginFailure } from '../db/counters.js';
 import type { Db } from '../db/index.js';
@@ -39,8 +39,8 @@ export type LoginResult =
 const TOO_MANY = 'Too many sign-in attempts. Try again in 15 minutes.';
 const UNAPPROVED_SERVER =
   "This instance only uses mail servers it can detect automatically or that the administrator listed in ALLOWED_IMAP_HOSTS, and yours is neither. Ask the administrator to add your IMAP server.";
-const BAD_CREDENTIALS =
-  'Email or password incorrect. Many providers (Gmail, iCloud, Yahoo) require an app password instead of your normal password.';
+const BAD_CREDENTIALS = 'Email or password incorrect.';
+const APP_PASSWORD_HINT = ' Many providers (Gmail, iCloud, Yahoo) require an app password instead of your normal password.';
 
 export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginResult> {
   const email = normalizeEmail(input.email);
@@ -126,7 +126,8 @@ export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginRe
     return { status: 'error', message: "Couldn't reach your mail server. Check the settings or try again shortly." };
   }
   if (result === 'bad_credentials') {
-    return { status: 'error', message: BAD_CREDENTIALS };
+    // A restricted instance serves known mailboxes; its administrator gives the fitting hint in LOGIN_HELP.
+    return { status: 'error', message: isRestricted(deps.config) ? BAD_CREDENTIALS : BAD_CREDENTIALS + APP_PASSWORD_HINT };
   }
 
   deleteLoginAttempt(deps.db, ipAttemptId);

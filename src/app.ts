@@ -6,7 +6,7 @@ import session from 'express-session';
 import type { LoginDeps } from './auth/login.js';
 import type { SqliteOAuthProvider } from './auth/oauth-provider.js';
 import { SqliteSessionStore } from './auth/session.js';
-import { mcpUrl, type Config } from './config.js';
+import { isRestricted, mcpUrl, type Config } from './config.js';
 import type { Db } from './db/index.js';
 import type { User } from './db/users.js';
 import type { PinnedAddresses } from './guard.js';
@@ -86,6 +86,10 @@ export function createApp(deps: AppDeps): express.Express {
   app.set('trust proxy', 1);
   app.set('view engine', 'ejs');
   app.set('views', VIEWS_DIR);
+  // Read by the sign-in page: a restricted instance presents itself as private and shows the administrator's help text.
+  app.locals.restricted = isRestricted(deps.config);
+  app.locals.loginHelp = deps.config.loginHelp;
+  app.locals.loginHelpLang = deps.config.loginHelpLang;
 
   app.use(requestId);
   app.use(noFraming);
