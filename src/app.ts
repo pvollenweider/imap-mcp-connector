@@ -69,6 +69,17 @@ const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   res.status(500).render('error', { title: 'Something went wrong', message: `Request id: ${res.locals.requestId}` });
 };
 
+/**
+ * Express matches routes without regard to case, so /MCP reaches the /mcp handler. A reverse proxy that restricts
+ * /mcp by path compares case-sensitively and would let /MCP through. Every route here is lowercase, so any other
+ * spelling is answered as not found before routing. A router-level setting would not cover the OAuth routes,
+ * which the MCP SDK mounts on its own router.
+ */
+const lowercasePathsOnly: express.RequestHandler = (req, res, next) => {
+  if (req.path === req.path.toLowerCase()) return next();
+  res.status(404).render('error', { title: 'Not found', message: 'This page does not exist.' });
+};
+
 export function createApp(deps: AppDeps): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -78,6 +89,7 @@ export function createApp(deps: AppDeps): express.Express {
 
   app.use(requestId);
   app.use(noFraming);
+  app.use(lowercasePathsOnly);
   app.get('/healthz', (_req, res) => {
     res.json({ ok: true });
   });

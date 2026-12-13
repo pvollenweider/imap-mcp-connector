@@ -10,6 +10,7 @@ export interface Config {
   /** Exact addresses allowed to sign in; empty means any address that passes the other lists. */
   allowedEmails: string[];
   allowedImapHosts: string[];
+  allowedSmtpHosts: string[];
   allowPrivateHosts: boolean;
   /** Administrator-set server settings per email domain; they replace auto-discovery for those domains. */
   mailPresets: Record<string, MailServerSettings>;
@@ -126,6 +127,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmailDomains,
     allowedEmails: list(env.ALLOWED_EMAILS),
     allowedImapHosts,
+    allowedSmtpHosts: list(env.ALLOWED_SMTP_HOSTS),
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
     mailPresets: mailPresets(env.MAIL_PRESETS),
     allowedRedirectUris,

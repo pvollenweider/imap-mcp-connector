@@ -36,6 +36,14 @@ export function isAllowed(config: Config, email: string, imapHost: string): bool
   return domainOk && hostOk;
 }
 
+/**
+ * The outgoing server receives the mailbox password on every send, and a signed-in user can change it in the
+ * settings page. A set ALLOWED_SMTP_HOSTS limits it to the listed hosts; an empty list does not restrict.
+ */
+export function isAllowedSmtpHost(config: Config, smtpHost: string): boolean {
+  return config.allowedSmtpHosts.length === 0 || config.allowedSmtpHosts.includes(smtpHost.trim().toLowerCase());
+}
+
 /** True when ALLOWED_IMAP_HOSTS names this host; the "*" wildcard does not count. */
 export function isListedImapHost(config: Config, imapHost: string): boolean {
   return config.allowedImapHosts.includes(imapHost.toLowerCase());
@@ -101,6 +109,9 @@ export async function guardMailSettings(
   }
   if (!isAllowed(config, email, settings.imapHost)) {
     throw new GuardError('This mail server is not allowed on this instance. Ask the administrator.');
+  }
+  if (!isAllowedSmtpHost(config, settings.smtpHost)) {
+    throw new GuardError('This outgoing mail server is not allowed on this instance. Ask the administrator.');
   }
   if (config.allowPrivateHosts) return {};
   if (settings.imapSecurity === 'none' || settings.smtpSecurity === 'none') {

@@ -8,6 +8,22 @@ import type { MailPool } from '../../src/mail/pool.js';
 import { csrfFrom, signIn, testApp } from '../helpers/app.js';
 
 describe('web', () => {
+  it.each(['/MCP', '/Mcp', '/TOKEN', '/Register', '/REVOKE', '/Login', '/%4dCP'])(
+    'answers %s as not found, so a path filter in front cannot be bypassed by case',
+    async (path) => {
+      const { app } = testApp();
+      expect((await request(app).post(path).send({})).status).toBe(404);
+      expect((await request(app).get(path)).status).toBe(404);
+    },
+  );
+
+  it('still routes the lowercase paths', async () => {
+    const { app } = testApp();
+    expect((await request(app).post('/mcp').send({})).status).toBe(401);
+    expect((await request(app).get('/login')).status).toBe(200);
+    expect((await request(app).get('/.well-known/oauth-authorization-server')).status).toBe(200);
+  });
+
   it('serves a health check', async () => {
     const { app } = testApp();
     const res = await request(app).get('/healthz');

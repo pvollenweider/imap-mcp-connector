@@ -107,6 +107,24 @@ describe('guardMailSettings', () => {
     await expect(guardMailSettings(testConfig(), 'a@example.com', settings, lookup)).resolves.toMatchObject({ imap: '93.184.216.34' });
   });
 
+  it('limits the outgoing server to ALLOWED_SMTP_HOSTS when it is set', async () => {
+    const c = testConfig({ ALLOWED_SMTP_HOSTS: 'SMTP.example.com , other.example.com' });
+    await expect(guardMailSettings(c, 'a@example.com', settings, publicLookup)).resolves.toBeDefined();
+    const moved = { ...settings, smtpHost: 'smtp.attacker.example' };
+    await expect(guardMailSettings(c, 'a@example.com', moved, publicLookup)).rejects.toThrow(/outgoing mail server is not allowed/);
+  });
+
+  it('does not restrict the outgoing server when ALLOWED_SMTP_HOSTS is empty', async () => {
+    const moved = { ...settings, smtpHost: 'smtp.elsewhere.example' };
+    await expect(guardMailSettings(testConfig(), 'a@example.com', moved, publicLookup)).resolves.toBeDefined();
+  });
+
+  it('checks ALLOWED_SMTP_HOSTS even when private hosts are allowed', async () => {
+    const c = testConfig({ ALLOW_PRIVATE_HOSTS: 'true', ALLOWED_SMTP_HOSTS: 'smtp.example.com' });
+    const moved = { ...settings, smtpHost: 'smtp.attacker.example' };
+    await expect(guardMailSettings(c, 'a@example.com', moved, publicLookup)).rejects.toThrow(/outgoing mail server/);
+  });
+
   it('rejects hosts not on the allowlist', async () => {
     const c = testConfig({ ALLOWED_IMAP_HOSTS: 'imap.gmail.com' });
     await expect(guardMailSettings(c, 'a@example.com', settings, publicLookup)).rejects.toThrow(/not allowed/);
