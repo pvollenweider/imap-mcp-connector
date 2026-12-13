@@ -58,6 +58,19 @@ describe('registerTools', () => {
     expect(result.content[0].text).not.toContain('/settings');
   });
 
+  it('applies the ceiling of the account, not the one of the instance, inside each handler', async () => {
+    const db = testDb();
+    const config = testConfig({ MAX_PERMISSION_LEVEL: 'full', MAX_PERMISSION_LEVELS: 'alice@x.org:read' });
+    const pool = new MailPool({ db, key: TEST_KEY, signInUrl: 'http://localhost:3000/login' });
+    const user = createTestUser(db, { email: 'alice@x.org', permissionLevel: 'full' });
+    const handlers = new Map<string, Handler>();
+    const fake = { registerTool: (name: string, _config: unknown, cb: Handler) => handlers.set(name, cb) } as unknown as McpServer;
+    registerTools(fake, { db, config, pool, smtpFactory: defaultSmtpFactory, userId: user.id }, 'full');
+    const result = await handlers.get('create_draft')!({ to: ['bob@x.org'], subject: 's', body: 'x' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/^PERMISSION_DENIED: .*current level is "read".*administrator/);
+  });
+
   it('re-checks the permission level inside each handler', async () => {
     const db = testDb();
     const user = createTestUser(db, { permissionLevel: 'draft' });

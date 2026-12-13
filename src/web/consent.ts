@@ -1,3 +1,4 @@
+import { maxLevelFor } from '../config.js';
 import { Router, type Response } from 'express';
 import type { AppDeps } from '../app.js';
 import type { User } from '../db/users.js';
@@ -30,7 +31,7 @@ export function consentRouter(deps: AppDeps): Router {
       clientName: described.clientName,
       redirectHost: new URL(described.pending.redirectUri).host,
       user,
-      level: levelLabel(effectiveLevel(user.permissionLevel, deps.config.maxPermissionLevel)),
+      level: levelLabel(effectiveLevel(user.permissionLevel, maxLevelFor(deps.config, user.email))),
     });
   });
 

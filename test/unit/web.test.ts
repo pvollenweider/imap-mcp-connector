@@ -47,6 +47,31 @@ describe('web', () => {
     expect(page).not.toContain('Gmail');
   });
 
+  it('offers each account the levels up to its own ceiling and refuses a level above it', async () => {
+    const { app, deps } = testApp({}, { MAX_PERMISSION_LEVEL: 'draft', MAX_PERMISSION_LEVELS: 'alice@x.org:full,bob@x.org:read' });
+    const levelsOffered = (page: string) => [...page.matchAll(/name="level" value="(\w+)"/g)].map((m) => m[1]);
+    const post = async (agent: ReturnType<typeof request.agent>, level: string) => {
+      const csrf = csrfFrom((await agent.get('/settings')).text);
+      return agent.post('/settings/permission').type('form').send({ _csrf: csrf, level });
+    };
+
+    const alice = request.agent(app);
+    await signIn(alice, 'alice@x.org');
+    expect(levelsOffered((await alice.get('/settings')).text)).toEqual(['read', 'draft', 'full']);
+    expect((await post(alice, 'full')).status).toBe(302);
+    expect(findUserByEmail(deps.db, 'alice@x.org')!.permissionLevel).toBe('full');
+
+    const bob = request.agent(app);
+    await signIn(bob, 'bob@x.org');
+    expect(levelsOffered((await bob.get('/settings')).text)).toEqual(['read']);
+    expect((await post(bob, 'draft')).status).toBe(400);
+
+    const carol = request.agent(app);
+    await signIn(carol, 'carol@x.org');
+    expect(levelsOffered((await carol.get('/settings')).text)).toEqual(['read', 'draft']);
+    expect((await post(carol, 'full')).status).toBe(400);
+  });
+
   it('serves a health check', async () => {
     const { app } = testApp();
     const res = await request(app).get('/healthz');

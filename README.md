@@ -62,6 +62,7 @@ Lost it? Create a new one and sign in again. The stored password is replaced.
 | `MAIL_PRESETS` | no | JSON object mapping an email domain to its mail server, used instead of auto-discovery for that domain. See below. |
 | `ALLOWED_REDIRECT_URIS` | no (any) | Comma-separated OAuth redirect URIs that AI apps may register, matched exactly. When set, apps with any other redirect URI cannot register or be authorized. Recommended: list only the callback URLs of the apps you use, so nobody can register a look-alike app that sends approvals to their own site. |
 | `MAX_PERMISSION_LEVEL` | no (`full`) | Highest level users may choose: `read`, `draft` or `full`. Set `draft` to make sending and deleting impossible on this instance. Applies immediately, also to accounts that chose a higher level earlier. |
+| `MAX_PERMISSION_LEVELS` | no | Ceilings for single addresses, as `address:level` separated by commas (`alice@example.com:full,bob@example.com:read`). An entry replaces `MAX_PERMISSION_LEVEL` for that address, in either direction. Each user still picks a level in the settings page, up to the ceiling. |
 | `DEFAULT_SEND_LIMIT_PER_HOUR` | no (`20`) | Emails each user's AI may send per hour. |
 | `DATA_DIR` | no (`/data`) | Where the SQLite database lives. |
 | `PORT` | no (`3000`) | Listen port. |

@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { ImapFlow } from 'imapflow';
 import { z } from 'zod';
-import { signInUrl, type Config } from '../config.js';
+import { maxLevelFor, signInUrl, type Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { findUserById, type User } from '../db/users.js';
 import type { PinnedAddresses } from '../guard.js';
@@ -112,13 +112,13 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     guard: ctx.mailGuard,
   };
   const imap = <T>(user: User, fn: (client: ImapFlow) => Promise<T>) => ctx.pool.withImap(user, fn);
-  const max = ctx.config.maxPermissionLevel;
-  const levelOf = (user: User) => effectiveLevel(user.permissionLevel, max);
+  const maxOf = (user: User) => maxLevelFor(ctx.config, user.email);
+  const levelOf = (user: User) => effectiveLevel(user.permissionLevel, maxOf(user));
   /** Tells the model who can lift a refusal: the user in settings, or nobody when the administrator's ceiling forbids it. */
-  const howToRaise = (required: PermissionLevel) =>
-    allows(max, required)
+  const howToRaise = (user: User, required: PermissionLevel) =>
+    allows(maxOf(user), required)
       ? `The user can change it at ${settingsUrl}.`
-      : `This instance does not allow the "${required}" level; only its administrator can change that.`;
+      : `This instance does not allow the "${required}" level for this account; only its administrator can change that.`;
 
   /**
    * Moving to Trash is what delete_messages does, so it needs the same level. A mailbox where no Trash folder can be
@@ -130,13 +130,13 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     if (trash.size === 0) {
       throw new MailError(
         'PERMISSION_DENIED',
-        `This mailbox has no recognisable Trash folder, so a move cannot be told apart from a deletion; moving messages needs the "full" permission level here, and the current level is "${levelOf(user)}". ${howToRaise('full')}`,
+        `This mailbox has no recognisable Trash folder, so a move cannot be told apart from a deletion; moving messages needs the "full" permission level here, and the current level is "${levelOf(user)}". ${howToRaise(user, 'full')}`,
       );
     }
     if (trash.has(await resolveFolder(client, destination))) {
       throw new MailError(
         'PERMISSION_DENIED',
-        `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise('full')}`,
+        `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise(user, 'full')}`,
       );
     }
   }
@@ -148,7 +148,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
       if (!allows(levelOf(user), required)) {
         return errorResult(
           'PERMISSION_DENIED',
-          `${name} needs the "${required}" permission level; the current level is "${levelOf(user)}". ${howToRaise(required)}`,
+          `${name} needs the "${required}" permission level; the current level is "${levelOf(user)}". ${howToRaise(user, required)}`,
         );
       }
       try {

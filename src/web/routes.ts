@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type { AppDeps } from '../app.js';
 import { login, type LoginDeps } from '../auth/login.js';
 import { deleteSessionsForUser } from '../auth/session.js';
-import { mcpUrl } from '../config.js';
+import { maxLevelFor, mcpUrl } from '../config.js';
 import { encryptSecret } from '../crypto.js';
 import { listActiveGrants, revokeUserGrant } from '../db/oauth.js';
 import { deleteUser, serverSettingsOf, setPermissionLevel, updateSmtpSettings, type User } from '../db/users.js';
@@ -66,8 +66,8 @@ function renderSettings(deps: AppDeps, req: Request, res: Response, error: strin
     csrf: csrfToken(req),
     connectorUrl: mcpUrl(deps.config).href,
     grants: listActiveGrants(deps.db, user.id, Date.now()),
-    levels: LEVELS.filter((l) => allows(deps.config.maxPermissionLevel, l.value)),
-    currentLevel: effectiveLevel(user.permissionLevel, deps.config.maxPermissionLevel),
+    levels: LEVELS.filter((l) => allows(maxLevelFor(deps.config, user.email), l.value)),
+    currentLevel: effectiveLevel(user.permissionLevel, maxLevelFor(deps.config, user.email)),
     saved: typeof req.query.saved === 'string' ? req.query.saved : null,
     welcome: req.query.welcome === '1',
     error,
@@ -126,8 +126,9 @@ export function webRouter(deps: AppDeps): Router {
 
   router.post('/settings/permission', auth, verifyCsrf, (req, res) => {
     const level = (req.body as Body).level as PermissionLevel;
-    if (!LEVELS.some((l) => l.value === level) || !allows(deps.config.maxPermissionLevel, level)) return renderSettings(deps, req, res, 'Choose a valid permission level.', 400);
-    setPermissionLevel(deps.db, (res.locals.user as User).id, level);
+    const user = res.locals.user as User;
+    if (!LEVELS.some((l) => l.value === level) || !allows(maxLevelFor(deps.config, user.email), level)) return renderSettings(deps, req, res, 'Choose a valid permission level.', 400);
+    setPermissionLevel(deps.db, user.id, level);
     res.redirect('/settings?saved=permission');
   });
 

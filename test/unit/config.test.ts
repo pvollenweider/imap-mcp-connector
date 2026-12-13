@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, mcpUrl, signInUrl } from '../../src/config.js';
+import { ConfigError, loadConfig, mcpUrl, signInUrl, maxLevelFor } from '../../src/config.js';
 import { TEST_KEY, testEnv } from '../helpers/config.js';
 
 describe('loadConfig', () => {
@@ -22,6 +22,21 @@ describe('loadConfig', () => {
     const c = loadConfig(testEnv({ ALLOWED_IMAP_HOSTS: undefined, ALLOWED_EMAIL_DOMAINS: ' Example.com, b.org ,' }));
     expect(c.allowedEmailDomains).toEqual(['example.com', 'b.org']);
   });
+
+  it('reads per-address ceilings, which replace the instance ceiling for those addresses only', () => {
+    const config = loadConfig(testEnv({ MAX_PERMISSION_LEVEL: 'draft', MAX_PERMISSION_LEVELS: ' Alice@X.org:full , bob@x.org:read ' }));
+    expect(maxLevelFor(config, 'alice@x.org')).toBe('full');
+    expect(maxLevelFor(config, ' ALICE@x.org ')).toBe('full');
+    expect(maxLevelFor(config, 'bob@x.org')).toBe('read');
+    expect(maxLevelFor(config, 'carol@x.org')).toBe('draft');
+  });
+
+  it.each(['alice@x.org', 'alice@x.org:admin', ':full', 'alice:full', 'alice@x.org=full'])(
+    'rejects a malformed MAX_PERMISSION_LEVELS entry: %s',
+    (value) => {
+      expect(() => loadConfig(testEnv({ MAX_PERMISSION_LEVELS: value }))).toThrow(/MAX_PERMISSION_LEVELS/);
+    },
+  );
 
   it('reads MAX_PERMISSION_LEVEL and rejects unknown levels', () => {
     expect(loadConfig(testEnv({ MAX_PERMISSION_LEVEL: ' Draft ' })).maxPermissionLevel).toBe('draft');

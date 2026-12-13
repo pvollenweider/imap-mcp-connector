@@ -3,7 +3,7 @@ import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/sdk/
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { Router } from 'express';
 import type { AppDeps } from '../app.js';
-import { mcpUrl } from '../config.js';
+import { mcpUrl, maxLevelFor } from '../config.js';
 import { findUserById } from '../db/users.js';
 import { isAllowedEmail } from '../guard.js';
 import { effectiveLevel } from './levels.js';
@@ -31,7 +31,7 @@ export function mcpRouter(deps: AppDeps): Router {
     }
     const server = buildMcpServer(
       { db: deps.db, config: deps.config, pool: deps.pool, smtpFactory: deps.smtpFactory, mailGuard: deps.mailGuard, userId },
-      effectiveLevel(user.permissionLevel, deps.config.maxPermissionLevel),
+      effectiveLevel(user.permissionLevel, maxLevelFor(deps.config, user.email)),
     );
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

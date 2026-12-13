@@ -22,6 +22,8 @@ export interface Config {
   allowedRedirectUris: string[];
   /** Highest permission level any user may have; a higher stored choice is treated as this level. */
   maxPermissionLevel: PermissionLevel;
+  /** Ceilings for single addresses, which take the place of maxPermissionLevel for them. Keys are lowercase. */
+  maxPermissionLevels: Map<string, PermissionLevel>;
   defaultSendLimitPerHour: number;
   dataDir: string;
   port: number;
@@ -159,11 +161,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mailPresets: mailPresets(env.MAIL_PRESETS),
     allowedRedirectUris,
     maxPermissionLevel,
+    maxPermissionLevels: permissionLevels(env.MAX_PERMISSION_LEVELS),
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',
     port: positiveInt('PORT', env.PORT, 3000),
     isProduction,
   };
+}
+
+/** Parses "alice@x.org:full,bob@x.org:read". */
+function permissionLevels(value: string | undefined): Map<string, PermissionLevel> {
+  const levels = new Map<string, PermissionLevel>();
+  for (const entry of list(value)) {
+    const at = entry.lastIndexOf(':');
+    const email = entry.slice(0, at);
+    const level = entry.slice(at + 1);
+    if (at < 1 || !email.includes('@') || !isPermissionLevel(level)) {
+      throw new ConfigError('MAX_PERMISSION_LEVELS must be a comma-separated list of address:level, with level read, draft or full');
+    }
+    levels.set(email, level);
+  }
+  return levels;
+}
+
+/**
+ * The highest level this address may use: its own entry in MAX_PERMISSION_LEVELS, else MAX_PERMISSION_LEVEL.
+ * It comes from the configuration only, so nothing a signed-in user can do raises it.
+ */
+export function maxLevelFor(config: Pick<Config, 'maxPermissionLevel' | 'maxPermissionLevels'>, email: string): PermissionLevel {
+  return config.maxPermissionLevels.get(email.trim().toLowerCase()) ?? config.maxPermissionLevel;
 }
 
 export function mcpUrl(config: Config): URL {
