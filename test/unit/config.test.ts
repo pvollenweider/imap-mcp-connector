@@ -11,6 +11,7 @@ describe('loadConfig', () => {
     expect(c.allowedEmailDomains).toEqual([]);
     expect(c.allowPrivateHosts).toBe(false);
     expect(c.defaultSendLimitPerHour).toBe(20);
+    expect(c.maxPermissionLevel).toBe('full');
     expect(c.dataDir).toBe('/data');
     expect(c.port).toBe(3000);
     expect(c.isProduction).toBe(false);
@@ -19,6 +20,11 @@ describe('loadConfig', () => {
   it('parses comma lists, lowercases and trims them', () => {
     const c = loadConfig(testEnv({ ALLOWED_IMAP_HOSTS: undefined, ALLOWED_EMAIL_DOMAINS: ' Example.com, b.org ,' }));
     expect(c.allowedEmailDomains).toEqual(['example.com', 'b.org']);
+  });
+
+  it('reads MAX_PERMISSION_LEVEL and rejects unknown levels', () => {
+    expect(loadConfig(testEnv({ MAX_PERMISSION_LEVEL: ' Draft ' })).maxPermissionLevel).toBe('draft');
+    expect(() => loadConfig(testEnv({ MAX_PERMISSION_LEVEL: 'admin' }))).toThrow(/MAX_PERMISSION_LEVEL/);
   });
 
   it('requires PUBLIC_URL', () => {

@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { insertClient, insertToken } from '../../src/db/oauth.js';
-import { findUserByEmail, setNeedsReauth } from '../../src/db/users.js';
+import { findUserByEmail, setNeedsReauth, setPermissionLevel } from '../../src/db/users.js';
 import { GuardError } from '../../src/guard.js';
 import type { MailPool } from '../../src/mail/pool.js';
 import { csrfFrom, signIn, testApp } from '../helpers/app.js';
@@ -99,6 +99,27 @@ describe('web', () => {
     expect(res.headers.location).toBe('/settings?saved=permission');
     expect(findUserByEmail(deps.db, 'alice@x.org')?.permissionLevel).toBe('full');
     expect((await agent.post('/settings/permission').type('form').send({ _csrf: csrf, level: 'root' })).status).toBe(400);
+  });
+
+  it('refuses and hides levels above MAX_PERMISSION_LEVEL', async () => {
+    const { app, deps } = testApp({}, { MAX_PERMISSION_LEVEL: 'draft' });
+    const agent = request.agent(app);
+    await signIn(agent);
+    const page = await agent.get('/settings');
+    expect(page.text).toContain('value="draft" checked');
+    expect(page.text).not.toContain('value="full"');
+    const csrf = csrfFrom(page.text);
+    expect((await agent.post('/settings/permission').type('form').send({ _csrf: csrf, level: 'full' })).status).toBe(400);
+    expect(findUserByEmail(deps.db, 'alice@x.org')?.permissionLevel).toBe('draft');
+    expect((await agent.post('/settings/permission').type('form').send({ _csrf: csrf, level: 'read' })).status).toBe(302);
+  });
+
+  it('shows an account that chose a higher level earlier at the ceiling', async () => {
+    const { app, deps } = testApp({}, { MAX_PERMISSION_LEVEL: 'draft' });
+    const agent = request.agent(app);
+    await signIn(agent);
+    setPermissionLevel(deps.db, findUserByEmail(deps.db, 'alice@x.org')!.id, 'full');
+    expect((await agent.get('/settings')).text).toContain('value="draft" checked');
   });
 
   it('updates SMTP settings and reports guard rejections', async () => {

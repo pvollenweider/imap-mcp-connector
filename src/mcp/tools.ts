@@ -19,7 +19,7 @@ import { createDraft, sendEmail, type ComposeRequest, type OutgoingDeps } from '
 import type { MailPool } from '../mail/pool.js';
 import type { SmtpFactory } from '../mail/smtp.js';
 import type { PermissionLevel } from '../types.js';
-import { allows } from './levels.js';
+import { allows, effectiveLevel } from './levels.js';
 
 export interface ToolContext {
   db: Db;
@@ -104,10 +104,17 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     guard: ctx.mailGuard,
   };
   const imap = <T>(user: User, fn: (client: ImapFlow) => Promise<T>) => ctx.pool.withImap(user, fn);
+  const max = ctx.config.maxPermissionLevel;
+  const levelOf = (user: User) => effectiveLevel(user.permissionLevel, max);
+  /** Tells the model who can lift a refusal: the user in settings, or nobody when the administrator's ceiling forbids it. */
+  const howToRaise = (required: PermissionLevel) =>
+    allows(max, required)
+      ? `The user can change it at ${settingsUrl}.`
+      : `This instance does not allow the "${required}" level; only its administrator can change that.`;
 
   /** Moving to Trash is what delete_messages does, so it needs the same level. */
   async function assertMayMoveTo(client: ImapFlow, user: User, destination: string): Promise<void> {
-    if (allows(user.permissionLevel, 'full')) return;
+    if (allows(levelOf(user), 'full')) return;
     const trash = await resolveRole(client, 'trash').catch((err: unknown) => {
       if (err instanceof MailError && err.code === 'NOT_FOUND') return null;
       throw err;
@@ -115,7 +122,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     if (trash !== null && (await resolveFolder(client, destination)) === trash) {
       throw new MailError(
         'PERMISSION_DENIED',
-        `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${user.permissionLevel}". The user can change it at ${settingsUrl}.`,
+        `Moving messages to Trash deletes them, which needs the "full" permission level; the current level is "${levelOf(user)}". ${howToRaise('full')}`,
       );
     }
   }
@@ -124,10 +131,10 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     return async (args: A): Promise<CallToolResult> => {
       const user = findUserById(ctx.db, ctx.userId);
       if (!user) return errorResult('AUTH_FAILED', 'This account no longer exists.');
-      if (!allows(user.permissionLevel, required)) {
+      if (!allows(levelOf(user), required)) {
         return errorResult(
           'PERMISSION_DENIED',
-          `${name} needs the "${required}" permission level; the current level is "${user.permissionLevel}". The user can change it at ${settingsUrl}.`,
+          `${name} needs the "${required}" permission level; the current level is "${levelOf(user)}". ${howToRaise(required)}`,
         );
       }
       try {

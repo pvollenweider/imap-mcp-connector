@@ -8,6 +8,7 @@ import { listActiveGrants, revokeUserGrant } from '../db/oauth.js';
 import { deleteUser, serverSettingsOf, setPermissionLevel, updateSmtpSettings, type User } from '../db/users.js';
 import { GuardError } from '../guard.js';
 import { log } from '../log.js';
+import { allows, effectiveLevel } from '../mcp/levels.js';
 import type { MailServerSettings, PermissionLevel, Security } from '../types.js';
 import { csrfToken, verifyCsrf } from './csrf.js';
 import { LEVELS } from './levels.js';
@@ -65,7 +66,8 @@ function renderSettings(deps: AppDeps, req: Request, res: Response, error: strin
     csrf: csrfToken(req),
     connectorUrl: mcpUrl(deps.config).href,
     grants: listActiveGrants(deps.db, user.id, Date.now()),
-    levels: LEVELS,
+    levels: LEVELS.filter((l) => allows(deps.config.maxPermissionLevel, l.value)),
+    currentLevel: effectiveLevel(user.permissionLevel, deps.config.maxPermissionLevel),
     saved: typeof req.query.saved === 'string' ? req.query.saved : null,
     welcome: req.query.welcome === '1',
     error,
@@ -123,7 +125,7 @@ export function webRouter(deps: AppDeps): Router {
 
   router.post('/settings/permission', auth, verifyCsrf, (req, res) => {
     const level = (req.body as Body).level as PermissionLevel;
-    if (!LEVELS.some((l) => l.value === level)) return renderSettings(deps, req, res, 'Choose a valid permission level.', 400);
+    if (!LEVELS.some((l) => l.value === level) || !allows(deps.config.maxPermissionLevel, level)) return renderSettings(deps, req, res, 'Choose a valid permission level.', 400);
     setPermissionLevel(deps.db, (res.locals.user as User).id, level);
     res.redirect('/settings?saved=permission');
   });

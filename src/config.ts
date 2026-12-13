@@ -1,3 +1,6 @@
+import { isPermissionLevel, PERMISSION_LEVELS } from './mcp/levels.js';
+import type { PermissionLevel } from './types.js';
+
 export interface Config {
   publicUrl: URL;
   encryptionKey: Buffer;
@@ -5,6 +8,8 @@ export interface Config {
   allowedEmailDomains: string[];
   allowedImapHosts: string[];
   allowPrivateHosts: boolean;
+  /** Highest permission level any user may have; a higher stored choice is treated as this level. */
+  maxPermissionLevel: PermissionLevel;
   defaultSendLimitPerHour: number;
   dataDir: string;
   port: number;
@@ -63,6 +68,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
 
+  const maxPermissionLevel = env.MAX_PERMISSION_LEVEL?.trim().toLowerCase() || 'full';
+  if (!isPermissionLevel(maxPermissionLevel)) {
+    throw new ConfigError(`MAX_PERMISSION_LEVEL must be one of: ${PERMISSION_LEVELS.join(', ')}`);
+  }
+
   return {
     publicUrl,
     encryptionKey,
@@ -70,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmailDomains,
     allowedImapHosts,
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
+    maxPermissionLevel,
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',
     port: positiveInt('PORT', env.PORT, 3000),

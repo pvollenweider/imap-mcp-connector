@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setPermissionLevel } from '../../src/db/users.js';
 import { MailPool } from '../../src/mail/pool.js';
 import { defaultSmtpFactory } from '../../src/mail/smtp.js';
-import { allows } from '../../src/mcp/levels.js';
+import { allows, effectiveLevel } from '../../src/mcp/levels.js';
 import { registerTools } from '../../src/mcp/tools.js';
 import { TEST_KEY, testConfig } from '../helpers/config.js';
 import { createTestUser, testDb } from '../helpers/db.js';
@@ -21,7 +21,31 @@ describe('allows', () => {
   });
 });
 
+describe('effectiveLevel', () => {
+  it('limits the chosen level to the ceiling', () => {
+    expect(effectiveLevel('full', 'draft')).toBe('draft');
+    expect(effectiveLevel('full', 'read')).toBe('read');
+    expect(effectiveLevel('read', 'draft')).toBe('read');
+    expect(effectiveLevel('draft', 'full')).toBe('draft');
+  });
+});
+
 describe('registerTools', () => {
+  it('applies MAX_PERMISSION_LEVEL inside each handler, whatever level is stored or registered', async () => {
+    const db = testDb();
+    const user = createTestUser(db, { permissionLevel: 'full' });
+    const handlers = new Map<string, Handler>();
+    const fake = { registerTool: (name: string, _config: unknown, cb: Handler) => handlers.set(name, cb) } as unknown as McpServer;
+    const pool = new MailPool({ db, key: TEST_KEY, signInUrl: 'http://localhost:3000/login' });
+    const config = testConfig({ MAX_PERMISSION_LEVEL: 'draft' });
+    // Registered at 'full' on purpose: the handler itself must still refuse.
+    registerTools(fake, { db, config, pool, smtpFactory: defaultSmtpFactory, userId: user.id }, 'full');
+    const result = await handlers.get('send_email')!({ to: ['bob@x.org'], subject: 's', body: 'x' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/^PERMISSION_DENIED: .*current level is "draft".*administrator/);
+    expect(result.content[0].text).not.toContain('/settings');
+  });
+
   it('re-checks the permission level inside each handler', async () => {
     const db = testDb();
     const user = createTestUser(db, { permissionLevel: 'draft' });

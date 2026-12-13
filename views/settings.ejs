@@ -22,7 +22,7 @@
   <form method="post" action="/settings/permission">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <% levels.forEach(function (l) { %>
-      <label class="option"><input type="radio" name="level" value="<%= l.value %>" <%= user.permissionLevel === l.value ? 'checked' : '' %>>
+      <label class="option"><input type="radio" name="level" value="<%= l.value %>" <%= currentLevel === l.value ? 'checked' : '' %>>
         <span><strong><%= l.label %></strong><br><span class="muted"><%= l.description %></span></span></label>
     <% }) %>
     <button type="submit">Save</button>

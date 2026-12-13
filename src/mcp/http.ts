@@ -5,6 +5,7 @@ import express, { Router } from 'express';
 import type { AppDeps } from '../app.js';
 import { mcpUrl } from '../config.js';
 import { findUserById } from '../db/users.js';
+import { effectiveLevel } from './levels.js';
 import { buildMcpServer } from './server.js';
 
 export function mcpRouter(deps: AppDeps): Router {
@@ -23,7 +24,7 @@ export function mcpRouter(deps: AppDeps): Router {
     }
     const server = buildMcpServer(
       { db: deps.db, config: deps.config, pool: deps.pool, smtpFactory: deps.smtpFactory, mailGuard: deps.mailGuard, userId },
-      user.permissionLevel,
+      effectiveLevel(user.permissionLevel, deps.config.maxPermissionLevel),
     );
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
