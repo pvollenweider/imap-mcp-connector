@@ -5,14 +5,22 @@ declare module 'express-session' {
   interface SessionData {
     userId?: number;
     csrfToken?: string;
+    /** When the user signed in, in milliseconds. Bounds the life of the session however often it is used. */
+    signedInAt?: number;
   }
 }
 
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** A visitor who has not signed in only needs the session for the CSRF token of the sign-in form. */
+const ANONYMOUS_TTL_MS = 60 * 60 * 1000;
+/** Each use renews a signed-in session for a week, but never beyond this age. */
+const ABSOLUTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-function expiresAt(sess: session.SessionData): number {
+export function expiresAt(sess: session.SessionData, now = Date.now()): number {
+  if (sess.userId === undefined) return now + ANONYMOUS_TTL_MS;
   const expires = sess.cookie?.expires;
-  return expires ? new Date(expires).getTime() : Date.now() + DEFAULT_TTL_MS;
+  const rolling = expires ? new Date(expires).getTime() : now + DEFAULT_TTL_MS;
+  return sess.signedInAt === undefined ? rolling : Math.min(rolling, sess.signedInAt + ABSOLUTE_TTL_MS);
 }
 
 export class SqliteSessionStore extends session.Store {

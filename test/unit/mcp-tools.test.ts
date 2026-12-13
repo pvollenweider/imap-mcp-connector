@@ -5,7 +5,7 @@ import { setPermissionLevel } from '../../src/db/users.js';
 import { MailPool } from '../../src/mail/pool.js';
 import { defaultSmtpFactory } from '../../src/mail/smtp.js';
 import { allows, effectiveLevel } from '../../src/mcp/levels.js';
-import { registerTools } from '../../src/mcp/tools.js';
+import { describeError, registerTools } from '../../src/mcp/tools.js';
 import { TEST_KEY, testConfig } from '../helpers/config.js';
 import { testApp } from '../helpers/app.js';
 import { createTestUser, testDb } from '../helpers/db.js';
@@ -30,6 +30,15 @@ describe('effectiveLevel', () => {
     expect(effectiveLevel('full', 'read')).toBe('read');
     expect(effectiveLevel('read', 'draft')).toBe('read');
     expect(effectiveLevel('draft', 'full')).toBe('draft');
+  });
+});
+
+describe('describeError', () => {
+  it('gives the name, code and place of an error, never its message', () => {
+    const described = describeError(Object.assign(new Error('550 <bob@x.org> rejected'), { code: 'EWHATEVER' }));
+    expect(described).toMatchObject({ errorName: 'Error', errorCode: 'EWHATEVER' });
+    expect(described.thrownAt).toMatch(/^at /);
+    expect(JSON.stringify(described)).not.toContain('bob@x.org');
   });
 });
 

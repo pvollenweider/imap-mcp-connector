@@ -57,6 +57,10 @@ export function toMailError(err: unknown): MailError | null {
   if (e.serverResponseCode === 'NONEXISTENT' || e.serverResponseCode === 'TRYCREATE') {
     return new MailError('NOT_FOUND', 'That folder does not exist.');
   }
+  // nodemailer appends the server's reply, recipient addresses included, to the message of these two errors.
+  if (e.code === 'EENVELOPE' || e.code === 'EMESSAGE') {
+    return new MailError('INVALID_INPUT', 'The mail server refused the message or its recipients.');
+  }
   if (isConnectionError(err)) {
     return new MailError('UPSTREAM_UNAVAILABLE', 'Mail server unavailable, try again shortly.');
   }

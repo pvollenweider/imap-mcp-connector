@@ -76,6 +76,14 @@ const composeShape = {
   reply_to_folder: z.string().optional().describe('Folder of the message being replied to (default INBOX)'),
 };
 
+/** What an unexpected error is and where it was thrown, without its message. */
+export function describeError(err: unknown): { errorName: string; errorCode?: string; thrownAt?: string } {
+  if (!(err instanceof Error)) return { errorName: typeof err };
+  const code = (err as { code?: unknown }).code;
+  const frame = err.stack?.split('\n').find((line) => line.trimStart().startsWith('at '));
+  return { errorName: err.name, errorCode: typeof code === 'string' ? code : undefined, thrownAt: frame?.trim() };
+}
+
 function errorResult(code: string, message: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text: `${code}: ${message}` }] };
 }
@@ -149,7 +157,8 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
       } catch (err) {
         const mailError = toMailError(err);
         if (mailError) return errorResult(mailError.code, mailError.message);
-        log('error', 'tool failed', { tool: name, error: err instanceof Error ? err.message : String(err) });
+        // The message of an unmapped mail-library error can quote the server's reply, so it stays out of the log.
+        log('error', 'tool failed', { tool: name, ...describeError(err) });
         return errorResult('INTERNAL', 'Unexpected server error.');
       }
     };

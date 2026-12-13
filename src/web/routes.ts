@@ -114,6 +114,7 @@ export function webRouter(deps: AppDeps): Router {
     }
     await new Promise<void>((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
     req.session.userId = result.user.id;
+    req.session.signedInAt = Date.now();
     res.redirect(next);
   });
 
