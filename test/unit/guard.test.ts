@@ -89,6 +89,13 @@ describe('isPublicAddress', () => {
     ['fe80::1', false],
     ['::ffff:127.0.0.1', false],
     ['::ffff:93.184.216.34', true],
+    ['::7f00:1', false],
+    ['::127.0.0.1', false],
+    ['::a9fe:a9fe', false],
+    ['::a00:1', false],
+    ['::5db8:d822', false],
+    ['64:ff9b::7f00:1', false],
+    ['2002:7f00:1::', false],
   ])('%s → %s', (addr, expected) => {
     expect(isPublicAddress(addr)).toBe(expected);
   });

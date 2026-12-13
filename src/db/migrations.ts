@@ -82,4 +82,8 @@ export const migrations: string[] = [
   ALTER TABLE users ADD COLUMN settings_source TEXT NOT NULL DEFAULT 'legacy'
     CHECK (settings_source IN ('discovered','manual','legacy'));
   `,
+  // The grant an authorization code produced, so that presenting the code a second time can revoke that grant.
+  `
+  ALTER TABLE oauth_codes ADD COLUMN grant_id TEXT;
+  `,
 ];

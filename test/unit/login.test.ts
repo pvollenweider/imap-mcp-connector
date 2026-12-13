@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { decryptSecret } from '../../src/crypto.js';
 import { findUserByEmail, findUserById, setNeedsReauth } from '../../src/db/users.js';
-import { login, type LoginDeps } from '../../src/auth/login.js';
+import { login, rateLimitClient, type LoginDeps } from '../../src/auth/login.js';
 import { DiscoveryUnavailableError } from '../../src/discovery/index.js';
 import { GuardError } from '../../src/guard.js';
 import type { MailServerSettings } from '../../src/types.js';
@@ -28,7 +28,38 @@ function deps(overrides: Partial<LoginDeps> = {}): LoginDeps {
 
 const input = { email: 'alice@x.org', password: 'right', ip: '1.2.3.4' };
 
+describe('rateLimitClient', () => {
+  it.each([
+    ['1.2.3.4', '1.2.3.4'],
+    ['::ffff:1.2.3.4', '1.2.3.4'],
+    ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:db8:1:2::/64'],
+    ['2001:db8:1:2::1', '2001:db8:1:2::/64'],
+    ['2001:db8:1:3::1', '2001:db8:1:3::/64'],
+    ['unknown', 'unknown'],
+  ])('%s counts as %s', (ip, client) => {
+    expect(rateLimitClient(ip)).toBe(client);
+  });
+});
+
 describe('login', () => {
+  it('refuses an address outside the lists before any lookup, and counts the attempt', async () => {
+    for (const env of [{ ALLOWED_EMAILS: 'bob@x.org' }, { ALLOWED_EMAIL_DOMAINS: 'y.org' }]) {
+      const d = deps({ config: testConfig(env) });
+      const r = await login(d, input);
+      expect(r).toEqual({ status: 'error', message: expect.stringMatching(/not allowed on this instance/) });
+      expect(d.discover).not.toHaveBeenCalled();
+      expect(d.verifyImap).not.toHaveBeenCalled();
+    }
+  });
+
+  it('applies the per-client limit to a whole IPv6 /64', async () => {
+    const d = deps();
+    for (let i = 0; i < 12; i++) await login(d, { email: `user${i}@x.org`, password: 'wrong', ip: `2001:db8:1:2::${i + 1}` });
+    const r = await login(d, { email: 'fresh@x.org', password: 'right', ip: '2001:db8:1:2:ffff::9' });
+    expect(r).toEqual({ status: 'error', message: expect.stringMatching(/Too many/) });
+    expect((await login(d, { email: 'fresh@x.org', password: 'right', ip: '2001:db8:1:3::9' })).status).toBe('ok');
+  });
+
   it('registers a new user using discovered settings', async () => {
     const d = deps();
     const r = await login(d, input);

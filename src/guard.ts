@@ -22,6 +22,13 @@ export function isAllowedEmail(config: Config, email: string): boolean {
   return config.allowedEmails.length === 0 || config.allowedEmails.includes(email.trim().toLowerCase());
 }
 
+/** Whether the address itself may sign in: the address list and the domain list, before any mail server is known. */
+export function isAllowedSender(config: Config, email: string): boolean {
+  const domain = email.slice(email.lastIndexOf('@') + 1).toLowerCase();
+  const domains = config.allowedEmailDomains;
+  return isAllowedEmail(config, email) && (domains.length === 0 || domains.includes(domain));
+}
+
 /**
  * Both allowlists must pass: a set ALLOWED_EMAIL_DOMAINS restricts who may sign in, and a set
  * ALLOWED_IMAP_HOSTS (other than "*") restricts which servers they may use. An empty list does not restrict.
@@ -62,6 +69,8 @@ export function isTrustedServer(config: Config, email: string, imapHost: string,
   return Object.hasOwn(PRESETS, domain) && PRESETS[domain].imapHost === imapHost.toLowerCase();
 }
 
+const IPV4_COMPATIBLE = ipaddr.parse('::');
+
 export function isPublicAddress(addr: string): boolean {
   let parsed: ipaddr.IPv4 | ipaddr.IPv6;
   try {
@@ -72,6 +81,9 @@ export function isPublicAddress(addr: string): boolean {
   if (parsed.kind() === 'ipv6' && (parsed as ipaddr.IPv6).isIPv4MappedAddress()) {
     parsed = (parsed as ipaddr.IPv6).toIPv4Address();
   }
+  // IPv4-compatible addresses (::a.b.c.d, deprecated by RFC 4291) are classified as unicast by ipaddr.js whatever
+  // IPv4 address they embed, loopback and link-local included. Nothing legitimate is served there.
+  if (parsed.kind() === 'ipv6' && parsed.match(IPV4_COMPATIBLE, 96)) return false;
   return parsed.range() === 'unicast';
 }
 

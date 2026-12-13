@@ -1,3 +1,4 @@
+import ipaddr from 'ipaddr.js';
 import { isRestricted, type Config } from '../config.js';
 import { encryptSecret } from '../crypto.js';
 import { deleteLoginAttempt, loginFailuresSince, recordLoginFailure } from '../db/counters.js';
@@ -6,7 +7,7 @@ import {
   createUser, findUserByEmail, findUserById, normalizeEmail, recordLogin, serverSettingsOf, setSettingsSource, type User,
 } from '../db/users.js';
 import { DiscoveryUnavailableError } from '../discovery/index.js';
-import { GuardError, isListedImapHost, isTrustedServer, type PinnedAddresses } from '../guard.js';
+import { GuardError, isAllowedSender, isListedImapHost, isTrustedServer, type PinnedAddresses } from '../guard.js';
 import type { ImapTarget, VerifyResult } from '../mail/imap.js';
 import type { MailServerSettings, SettingsSource } from '../types.js';
 
@@ -42,6 +43,21 @@ const UNAPPROVED_SERVER =
 const BAD_CREDENTIALS = 'Email or password incorrect.';
 const APP_PASSWORD_HINT = ' Many providers (Gmail, iCloud, Yahoo) require an app password instead of your normal password.';
 
+const NOT_ALLOWED = 'This email address is not allowed on this instance. Ask the administrator.';
+
+/**
+ * The client as counted by the rate limits. One IPv6 customer usually holds a whole /64 and can change address at
+ * will, so the limits count the /64; an IPv4-mapped address counts as its IPv4 address.
+ */
+export function rateLimitClient(ip: string): string {
+  if (!ipaddr.isValid(ip)) return ip;
+  const parsed = ipaddr.parse(ip);
+  if (parsed.kind() === 'ipv4') return parsed.toString();
+  const v6 = parsed as ipaddr.IPv6;
+  if (v6.isIPv4MappedAddress()) return v6.toIPv4Address().toString();
+  return `${v6.parts.slice(0, 4).map((part) => part.toString(16)).join(':')}::/64`;
+}
+
 export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginResult> {
   const email = normalizeEmail(input.email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !input.password) {
@@ -49,7 +65,8 @@ export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginRe
   }
   const now = deps.now?.() ?? Date.now();
   const since = now - WINDOW_MS;
-  const ipKey = `ip:${input.ip}`;
+  const client = rateLimitClient(input.ip);
+  const ipKey = `ip:${client}`;
   const emailKey = `email:${email}`;
 
   // Checked before discovery so throttled clients cannot make the server hammer ISPDB/DNS.
@@ -58,6 +75,12 @@ export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginRe
     loginFailuresSince(deps.db, emailKey, since) >= MAX_FAILURES_PER_EMAIL
   ) {
     return { status: 'error', message: TOO_MANY };
+  }
+
+  // Refused here, before discovery: an address outside the lists must not make the server query DNS or the ISPDB.
+  if (!isAllowedSender(deps.config, email)) {
+    recordLoginFailure(deps.db, ipKey, now);
+    return { status: 'error', message: NOT_ALLOWED };
   }
 
   const existing = findUserByEmail(deps.db, email);
@@ -69,7 +92,7 @@ export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginRe
     // Never send a password to a stored server that could have been chosen by someone else (see isTrustedServer).
     if (!isTrustedServer(deps.config, email, existing.imapHost, source)) {
       if (source !== 'legacy') return { status: 'error', message: UNAPPROVED_SERVER };
-      const discovered = await rateLimitedDiscover(deps, input.ip, email, now, since);
+      const discovered = await rateLimitedDiscover(deps, client, email, now, since);
       if (!discovered.ok) return discovered.result;
       if (discovered.settings?.imapHost.toLowerCase() !== existing.imapHost.toLowerCase()) {
         return { status: 'error', message: UNAPPROVED_SERVER };
@@ -77,7 +100,7 @@ export async function login(deps: LoginDeps, input: LoginInput): Promise<LoginRe
       source = 'discovered';
     }
   } else {
-    const discovered = await rateLimitedDiscover(deps, input.ip, email, now, since);
+    const discovered = await rateLimitedDiscover(deps, client, email, now, since);
     if (!discovered.ok) return discovered.result;
     // Discovered settings always win over user-supplied ones. User-supplied ones are only accepted when the lookup
     // definitively found nothing (not when it failed) and the administrator listed the server by name: otherwise

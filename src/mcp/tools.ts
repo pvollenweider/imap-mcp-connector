@@ -168,7 +168,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     server.registerTool(
       'list_folders',
       { title: 'List folders', description: 'List mailbox folders with their role (inbox, sent, drafts, trash, archive, junk) and total/unread counts.', inputSchema: {}, annotations: READ },
-      guarded<Record<string, never>>('list_folders', 'read', false, (user) => imap(user, (c) => listFolders(c))),
+      guarded<Record<string, never>>('list_folders', 'read', true, (user) => imap(user, (c) => listFolders(c))),
     );
     server.registerTool(
       'search_messages',
@@ -199,12 +199,12 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     server.registerTool(
       'set_flags',
       { title: 'Mark messages', description: 'Mark messages read/unread (seen) or flagged/unflagged.', inputSchema: flagsShape, annotations: WRITE },
-      guarded<Args<typeof flagsShape>>('set_flags', 'draft', false, (user, a) => imap(user, (c) => setFlags(c, a.folder, a.uids, a.add, a.remove))),
+      guarded<Args<typeof flagsShape>>('set_flags', 'draft', true, (user, a) => imap(user, (c) => setFlags(c, a.folder, a.uids, a.add, a.remove))),
     );
     server.registerTool(
       'move_messages',
       { title: 'Move messages', description: 'Move messages to another folder. Use destination "archive" to archive. Moving to Trash needs the full permission level.', inputSchema: moveShape, annotations: WRITE },
-      guarded<Args<typeof moveShape>>('move_messages', 'draft', false, (user, a) =>
+      guarded<Args<typeof moveShape>>('move_messages', 'draft', true, (user, a) =>
         imap(user, async (c) => {
           await assertMayMoveTo(c, user, a.destination);
           return moveMessages(c, a.folder, a.uids, a.destination);
@@ -214,7 +214,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     server.registerTool(
       'create_draft',
       { title: 'Create draft', description: 'Save a plain-text draft to the Drafts folder for the user to review and send. With reply_to_uid it becomes a threaded reply.', inputSchema: composeShape, annotations: WRITE },
-      guarded<Args<typeof composeShape>>('create_draft', 'draft', false, (user, a) => createDraft(outgoing, user, toCompose(a))),
+      guarded<Args<typeof composeShape>>('create_draft', 'draft', true, (user, a) => createDraft(outgoing, user, toCompose(a))),
     );
   }
 
@@ -232,7 +232,7 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     server.registerTool(
       'delete_messages',
       { title: 'Delete messages', description: 'Move messages to Trash. Never deletes permanently.', inputSchema: deleteShape, annotations: DESTRUCTIVE },
-      guarded<Args<typeof deleteShape>>('delete_messages', 'full', false, (user, a) => imap(user, (c) => deleteMessages(c, a.folder, a.uids))),
+      guarded<Args<typeof deleteShape>>('delete_messages', 'full', true, (user, a) => imap(user, (c) => deleteMessages(c, a.folder, a.uids))),
     );
   }
 }

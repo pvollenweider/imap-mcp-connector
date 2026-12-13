@@ -23,6 +23,13 @@ describe('loadConfig', () => {
     expect(c.allowedEmailDomains).toEqual(['example.com', 'b.org']);
   });
 
+  it('rejects an ENCRYPTION_KEY that is not clean base64, even if it would decode to 32 bytes', () => {
+    const key = Buffer.alloc(32, 7).toString('base64');
+    expect(() => loadConfig(testEnv({ ENCRYPTION_KEY: `${key.slice(0, 10)} !${key.slice(10)}` }))).toThrow(/base64/);
+    expect(() => loadConfig(testEnv({ ENCRYPTION_KEY: key.replace(/\+|\//g, '-') + '*' }))).toThrow(/base64/);
+    expect(loadConfig(testEnv({ ENCRYPTION_KEY: ` ${key}\n` })).encryptionKey).toHaveLength(32);
+  });
+
   it('reads per-address ceilings, which replace the instance ceiling for those addresses only', () => {
     const config = loadConfig(testEnv({ MAX_PERMISSION_LEVEL: 'draft', MAX_PERMISSION_LEVELS: ' Alice@X.org:full , bob@x.org:read ' }));
     expect(maxLevelFor(config, 'alice@x.org')).toBe('full');

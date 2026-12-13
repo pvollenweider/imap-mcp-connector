@@ -101,6 +101,15 @@ describe('POST /mcp', () => {
     expect(res.body.error).toBe('access_denied');
   });
 
+  it('refuses a batch of more than 20 requests', async () => {
+    const { app, deps } = testApp();
+    const token = await issueAccessToken(deps.provider, createTestUser(deps.db).id);
+    const batch = Array.from({ length: 21 }, (_, i) => ({ ...call, id: i }));
+    const res = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(batch);
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/at most 20/);
+  });
+
   it('serves the same token when the address is listed', async () => {
     const { app, deps } = testApp();
     const user = createTestUser(deps.db);

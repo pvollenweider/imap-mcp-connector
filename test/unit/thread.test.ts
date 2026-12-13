@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { threadSearchIds } from '../../src/mail/ops/thread.js';
+import { threadSearchIds, withinBudget } from '../../src/mail/ops/thread.js';
 
 describe('threadSearchIds', () => {
   it('collects the ids of References, In-Reply-To and Message-ID without duplicates', () => {
@@ -20,5 +20,24 @@ describe('threadSearchIds', () => {
     expect(ids).toHaveLength(20);
     expect(ids[0]).toBe('<r0@x>');
     expect(ids.at(-1)).toBe('<own@x>');
+  });
+});
+
+describe('withinBudget', () => {
+  const message = (id: number, size: number) => ({ id, body: 'x'.repeat(size) });
+
+  it('returns everything when the conversation fits', () => {
+    const all = [message(1, 10), message(2, 10)];
+    expect(withinBudget(all, all[0], 1000)).toEqual(all);
+  });
+
+  it('drops the oldest messages first and keeps the order', () => {
+    const all = [message(1, 400), message(2, 400), message(3, 400)];
+    expect(withinBudget(all, undefined, 900).map((m) => m.id)).toEqual([2, 3]);
+  });
+
+  it('always keeps the requested message, even the oldest one', () => {
+    const all = [message(1, 400), message(2, 400), message(3, 400)];
+    expect(withinBudget(all, all[0], 900).map((m) => m.id)).toEqual([1, 3]);
   });
 });

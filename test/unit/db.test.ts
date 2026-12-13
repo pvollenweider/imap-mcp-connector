@@ -31,6 +31,14 @@ describe('migrations', () => {
     db.close();
   });
 
+  it('refuses a database whose schema is newer than this build', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'imc-')), 'db.sqlite');
+    const db = openDb(file);
+    db.pragma(`user_version = ${migrations.length + 1}`);
+    db.close();
+    expect(() => openDb(file)).toThrow(/newer than this build/);
+  });
+
   it('marks accounts created before settings sources were recorded as legacy', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'imc-')), 'db.sqlite');
     const old = new Database(file);
@@ -123,8 +131,10 @@ describe('oauth', () => {
     insertClient(db, client, 1);
     insertCode(db, { codeHash: 'ch1', clientId: 'c1', userId: u.id, codeChallenge: 'x', redirectUri: 'https://claude.ai/cb', scopes: [], resource: null, expiresAt: 99 });
     expect(getCode(db, 'ch1')?.used).toBe(false);
-    expect(markCodeUsed(db, 'ch1')).toBe(true);
-    expect(markCodeUsed(db, 'ch1')).toBe(false);
+    expect(markCodeUsed(db, 'ch1', 'g1')).toBe(true);
+    expect(getCode(db, 'ch1')?.grantId).toBe('g1');
+    expect(markCodeUsed(db, 'ch1', 'g2')).toBe(false);
+    expect(getCode(db, 'ch1')?.grantId).toBe('g1');
   });
 
   it('revokes tokens once and whole grants', () => {
@@ -192,5 +202,22 @@ describe('counters and purge', () => {
     expect(getToken(db, 'new')).toBeDefined();
     expect(loginFailuresSince(db, 'k', 0)).toBe(0);
     expect(loginFailuresSince(db, 'recent', 0)).toBe(1);
+  });
+
+  it('purges clients that hold nothing after a month, and keeps the others', () => {
+    const db = testDb();
+    const u = createTestUser(db);
+    const DAY = 24 * 60 * 60 * 1000;
+    const now = 100 * DAY;
+    const old = now - 31 * DAY;
+    for (const id of ['unused-old', 'with-token-old', 'with-pending-old']) insertClient(db, { ...client, client_id: id }, old);
+    insertClient(db, { ...client, client_id: 'unused-new' }, now - DAY);
+    insertToken(db, { tokenHash: 't', kind: 'refresh', grantId: 'g', clientId: 'with-token-old', userId: u.id, scopes: [], createdAt: old, expiresAt: now + DAY });
+    insertPending(db, { id: 'p', clientId: 'with-pending-old', redirectUri: 'https://claude.ai/cb', codeChallenge: 'x', state: null, scopes: [], resource: null, expiresAt: now + DAY });
+    purgeExpired(db, now);
+    expect(getClient(db, 'unused-old')).toBeUndefined();
+    expect(getClient(db, 'with-token-old')).toBeDefined();
+    expect(getClient(db, 'with-pending-old')).toBeDefined();
+    expect(getClient(db, 'unused-new')).toBeDefined();
   });
 });

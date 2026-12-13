@@ -44,7 +44,19 @@ export class PdfExtractionError extends Error {
   }
 }
 
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * One extraction at a time: the heap limit of a worker does not cover the binary buffers a PDF expands into, so
+ * several hostile files parsed at once could add up to the memory limit of the whole process.
+ */
 export function extractPdfText(buf: Buffer, limits: PdfLimits = DEFAULT_PDF_LIMITS): Promise<string> {
+  const run = queue.then(() => extractInWorker(buf, limits));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+function extractInWorker(buf: Buffer, limits: PdfLimits): Promise<string> {
   return new Promise((resolve, reject) => {
     const bytes = new Uint8Array(buf);
     const worker = new Worker(WORKER_SOURCE, {

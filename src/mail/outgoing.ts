@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { decryptSecret } from '../crypto.js';
-import { deleteSend, recordSend, sendsSince } from '../db/counters.js';
+import { deleteSends, recordSends, sendsSince } from '../db/counters.js';
 import type { Db } from '../db/index.js';
 import type { User } from '../db/users.js';
 import { buildMime, loadReplySource, type ComposeInput } from './compose.js';
@@ -96,21 +96,26 @@ export async function sendEmail(deps: OutgoingDeps, user: User, req: ComposeRequ
   const now = deps.now?.() ?? Date.now();
   if (req.to.length === 0) throw new MailError('INVALID_INPUT', 'At least one "to" recipient is required.');
 
+  // The limit counts recipients: one message to many addresses is the cheapest way to abuse a mailbox.
+  const recipients = req.to.length + (req.cc?.length ?? 0) + (req.bcc?.length ?? 0);
   const limit = user.sendLimitPerHour ?? deps.defaultSendLimitPerHour;
-  const recent = sendsSince(deps.db, user.id, now - HOUR);
-  if (recent.count >= limit) {
-    const next = new Date((recent.oldest ?? now) + HOUR).toISOString();
-    throw new MailError('RATE_LIMITED', `Send limit of ${limit} emails per hour reached. Next send allowed after ${next}.`);
+  if (recipients > limit) {
+    throw new MailError('RATE_LIMITED', `This email has ${recipients} recipients, more than the limit of ${limit} recipients per hour.`);
   }
-  // Reserve the slot synchronously after the check so concurrent sends cannot exceed the limit;
-  // release it if the message is not delivered.
-  const reservation = recordSend(deps.db, user.id, now);
+  const recent = sendsSince(deps.db, user.id, now - HOUR);
+  if (recent.count + recipients > limit) {
+    const next = new Date((recent.oldest ?? now) + HOUR).toISOString();
+    throw new MailError('RATE_LIMITED', `Send limit of ${limit} recipients per hour reached. Next send allowed after ${next}.`);
+  }
+  // Reserve the slots synchronously after the check so concurrent sends cannot exceed the limit;
+  // release them if the message is not delivered.
+  const reservation = recordSends(deps.db, user.id, now, recipients);
 
   let input: ComposeInput;
   try {
     input = await deliver(deps, user, req, now);
   } catch (err) {
-    deleteSend(deps.db, reservation);
+    deleteSends(deps.db, reservation);
     throw err;
   }
 

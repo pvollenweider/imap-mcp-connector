@@ -121,7 +121,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   if (!env.ENCRYPTION_KEY) throw new ConfigError('ENCRYPTION_KEY is required (32 random bytes, base64)');
-  const encryptionKey = Buffer.from(env.ENCRYPTION_KEY, 'base64');
+  // Buffer.from skips characters that are not base64, so a damaged key would still decode to some 32 bytes.
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(env.ENCRYPTION_KEY.trim())) throw new ConfigError('ENCRYPTION_KEY must be standard base64');
+  const encryptionKey = Buffer.from(env.ENCRYPTION_KEY.trim(), 'base64');
   if (encryptionKey.length !== 32) throw new ConfigError('ENCRYPTION_KEY must decode to exactly 32 bytes');
 
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) {

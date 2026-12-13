@@ -54,7 +54,23 @@ describe('sendEmail', () => {
     const parsed = await simpleParser(sent[0].raw);
     expect(parsed.bcc).toBeUndefined();
     expect(parsed.messageId).toBe(result.messageId);
-    expect(sendsSince(db, user.id, 0).count).toBe(1);
+    expect(sendsSince(db, user.id, 0).count).toBe(3);
+  });
+
+  it('counts recipients, not messages, against the hourly limit', async () => {
+    const { db, user, deps, sent } = setup({ limit: 4 });
+    await sendEmail(deps, user, { to: ['a@y.org', 'b@y.org'], cc: ['c@y.org'], subject: 's', body: 'x' });
+    await expect(sendEmail(deps, user, { to: ['d@y.org'], bcc: ['e@y.org'], subject: 's', body: 'x' })).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    await sendEmail(deps, user, { to: ['d@y.org'], subject: 's', body: 'x' });
+    expect(sent).toHaveLength(2);
+    expect(sendsSince(db, user.id, 0).count).toBe(4);
+  });
+
+  it('refuses one message with more recipients than the hourly limit, and reserves nothing', async () => {
+    const { db, user, deps, sent } = setup({ limit: 2 });
+    await expect(sendEmail(deps, user, { to: ['a@y.org', 'b@y.org', 'c@y.org'], subject: 's', body: 'x' })).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(sent).toHaveLength(0);
+    expect(sendsSince(db, user.id, 0).count).toBe(0);
   });
 
   it('uses a separate SMTP password when configured', async () => {

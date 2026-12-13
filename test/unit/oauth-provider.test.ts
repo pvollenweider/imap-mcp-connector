@@ -75,6 +75,16 @@ describe('SqliteOAuthProvider', () => {
     await expect(provider.exchangeAuthorizationCode(client, code)).rejects.toBeInstanceOf(InvalidGrantError);
   });
 
+  it('revokes the tokens a code produced when the code is presented again', async () => {
+    const { provider, user } = setup();
+    const client = await register(provider);
+    const code = await codeFor(provider, client, user.id);
+    const tokens = await provider.exchangeAuthorizationCode(client, code);
+    await expect(provider.exchangeAuthorizationCode(client, code)).rejects.toBeInstanceOf(InvalidGrantError);
+    await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(provider.exchangeRefreshToken(client, tokens.refresh_token!)).rejects.toBeInstanceOf(InvalidGrantError);
+  });
+
   it('rejects codes from another client, expired codes and wrong redirect URIs', async () => {
     const { provider, user, advance } = setup();
     const client = await register(provider);

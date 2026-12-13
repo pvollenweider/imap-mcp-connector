@@ -9,6 +9,15 @@ export function deleteSend(db: Db, id: number): void {
   db.prepare('DELETE FROM send_log WHERE rowid = ?').run(id);
 }
 
+/** One row per recipient, so the hourly limit counts recipients and not messages. */
+export function recordSends(db: Db, userId: number, now: number, recipients: number): number[] {
+  return db.transaction(() => Array.from({ length: recipients }, () => recordSend(db, userId, now)))();
+}
+
+export function deleteSends(db: Db, ids: number[]): void {
+  db.transaction(() => ids.forEach((id) => deleteSend(db, id)))();
+}
+
 export function sendsSince(db: Db, userId: number, since: number): { count: number; oldest: number | null } {
   const row = db
     .prepare('SELECT COUNT(*) AS count, MIN(sent_at) AS oldest FROM send_log WHERE user_id = ? AND sent_at > ?')

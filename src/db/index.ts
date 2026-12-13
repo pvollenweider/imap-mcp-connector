@@ -13,6 +13,9 @@ export function openDb(filename: string): Db {
 
 function migrate(db: Db): void {
   const current = db.pragma('user_version', { simple: true }) as number;
+  if (current > migrations.length) {
+    throw new Error(`The database is at schema version ${current}, newer than this build (${migrations.length}). Refusing to open it with older code.`);
+  }
   for (let i = current; i < migrations.length; i++) {
     db.transaction(() => {
       db.exec(migrations[i]);

@@ -125,6 +125,25 @@ function compareDates(a: string | null, b: string | null): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** Upper bound on what one get_thread call returns, in characters of JSON. */
+export const MAX_THREAD_CHARS = 250_000;
+
+/**
+ * Drops the oldest messages until the conversation fits the budget. Each message is already capped on its own, but
+ * fifty of them are not, and whoever writes to the mailbox decides how many there are. The requested message stays.
+ */
+export function withinBudget<T>(messages: T[], seed: T | undefined, budget = MAX_THREAD_CHARS): T[] {
+  let used = seed === undefined ? 0 : JSON.stringify(seed).length;
+  const keep = new Set<T>(seed === undefined ? [] : [seed]);
+  for (const message of [...messages].reverse()) {
+    if (keep.has(message)) continue;
+    used += JSON.stringify(message).length;
+    if (used > budget) break;
+    keep.add(message);
+  }
+  return messages.filter((message) => keep.has(message));
+}
+
 export async function getThread(client: ImapFlow, folderInput: string, uid: number, max = 50): Promise<MessageDetail[]> {
   const folder = await resolveFolder(client, folderInput);
   const locations = client.capabilities.has('X-GM-EXT-1')
@@ -160,5 +179,5 @@ export async function getThread(client: ImapFlow, folderInput: string, uid: numb
   }
   const messages = kept.flatMap((c) => details.get(c) ?? []);
   if (messages.length === 0) throw new MailError('NOT_FOUND', `Message ${uid} was not found in ${folder}.`);
-  return messages;
+  return withinBudget(messages, seed ? details.get(seed) : undefined);
 }
