@@ -22,18 +22,23 @@ const defaultDeps: DiscoveryDeps = {
 };
 
 /**
- * Returns the domain's published settings, or null when every source definitively has none.
+ * Returns the domain's settings, or null when every source definitively has none. Settings the administrator set
+ * for a domain win over everything else and need no lookup, so they work without outbound HTTPS or DNS SRV.
+ *
+ * Otherwise returns the domain's published settings.
  * Throws DiscoveryUnavailableError when nothing was found but some source failed, so callers never
  * mistake a failed lookup for "nothing published" (and e.g. fall back to user-supplied settings).
  */
 export async function discoverSettings(
   email: string,
   deps: DiscoveryDeps = defaultDeps,
+  adminPresets: Record<string, MailServerSettings> = {},
 ): Promise<MailServerSettings | null> {
   const at = email.lastIndexOf('@');
   if (at < 0) return null;
   const domain = email.slice(at + 1).trim().toLowerCase();
   if (!domain) return null;
+  if (Object.hasOwn(adminPresets, domain)) return { ...adminPresets[domain] };
   if (Object.hasOwn(PRESETS, domain)) return { ...PRESETS[domain] };
   let failed = false;
   for (const lookup of [deps.ispdb, deps.srv]) {

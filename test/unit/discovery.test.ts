@@ -203,6 +203,17 @@ describe('resolveSrvSettings', () => {
 });
 
 describe('discoverSettings', () => {
+  it('uses an administrator preset without any lookup, and before built-in presets', async () => {
+    const unreachable: DiscoveryDeps = {
+      ispdb: async () => { throw new Error('no lookup expected'); },
+      srv: async () => { throw new Error('no lookup expected'); },
+    };
+    const mine = { imapHost: 'mail.x.net', imapPort: 993, imapSecurity: 'tls' as const, smtpHost: 'mail.x.net', smtpPort: 587, smtpSecurity: 'starttls' as const, autoSavesSent: false };
+    expect(await discoverSettings('Me@Example.com', unreachable, { 'example.com': mine })).toEqual(mine);
+    expect(await discoverSettings('me@gmail.com', unreachable, { 'gmail.com': mine })).toEqual(mine);
+    await expect(discoverSettings('me@other.org', unreachable, { 'example.com': mine })).rejects.toBeInstanceOf(DiscoveryUnavailableError);
+  });
+
   const none: DiscoveryDeps = { ispdb: async () => ({ status: 'not_found' }), srv: async () => ({ status: 'not_found' }) };
   const failing: DiscoveryDeps = { ispdb: async () => ({ status: 'error' }), srv: async () => ({ status: 'error' }) };
   const hit = { imapHost: 'i', imapPort: 993, imapSecurity: 'tls', smtpHost: 's', smtpPort: 465, smtpSecurity: 'tls', autoSavesSent: false } as const;

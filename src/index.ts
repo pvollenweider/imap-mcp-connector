@@ -38,7 +38,7 @@ const app = createApp({
   pool,
   provider: new SqliteOAuthProvider(db, Date.now, config.allowedRedirectUris),
   smtpFactory: defaultSmtpFactory,
-  discover: (email) => discoverSettings(email),
+  discover: (email) => discoverSettings(email, undefined, config.mailPresets),
   verifyImap: (target, password) => verifyImapLogin(target, password),
   guard: (email, settings) => guardMailSettings(config, email, settings),
   mailGuard,

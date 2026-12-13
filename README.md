@@ -55,6 +55,7 @@ Lost it? Create a new one and sign in again. The stored password is replaced.
 | `ALLOWED_EMAIL_DOMAINS` | at least one of these | Comma-separated email domains allowed to sign in. |
 | `ALLOWED_IMAP_HOSTS` | at least one of these | Comma-separated IMAP hosts allowed; `*` allows any public server that auto-discovery finds. Hand-entered servers must be listed by name. |
 | `ALLOW_PRIVATE_HOSTS` | no (`false`) | Allow mail servers on private networks and unencrypted connections. |
+| `MAIL_PRESETS` | no | JSON object mapping an email domain to its mail server, used instead of auto-discovery for that domain. See below. |
 | `ALLOWED_REDIRECT_URIS` | no (any) | Comma-separated OAuth redirect URIs that AI apps may register, matched exactly. When set, apps with any other redirect URI cannot register or be authorized. Recommended: list only the callback URLs of the apps you use, so nobody can register a look-alike app that sends approvals to their own site. |
 | `MAX_PERMISSION_LEVEL` | no (`full`) | Highest level users may choose: `read`, `draft` or `full`. Set `draft` to make sending and deleting impossible on this instance. Applies immediately, also to accounts that chose a higher level earlier. |
 | `DEFAULT_SEND_LIMIT_PER_HOUR` | no (`20`) | Emails each user's AI may send per hour. |
@@ -64,6 +65,12 @@ Lost it? Create a new one and sign in again. The stored password is replaced.
 When both allowlists are set, a sign-in must pass **both**: the email domain must be in `ALLOWED_EMAIL_DOMAINS` **and** the IMAP host must be in `ALLOWED_IMAP_HOSTS` (unless it is `*`). A list that is not set does not restrict, so `ALLOWED_EMAIL_DOMAINS` alone allows any public mail server for those domains. The check runs at sign-in, when SMTP settings change, and again before each new mail connection.
 
 Server settings are auto-discovered on first sign-in (built-in presets, the Thunderbird ISPDB, then DNS SRV records), and the first successful sign-in pins the server for that address. Settings typed into the sign-in form are accepted only when discovery definitively finds nothing **and** the IMAP host is listed by name in `ALLOWED_IMAP_HOSTS` (`*` does not count). Otherwise, whoever signed in first with an address could point it at a server they control and capture the real owner's password at the owner's first sign-in. If the automatic lookup fails temporarily (for example the ISPDB or DNS is unreachable), sign-in is refused with a request to try again. Most company domains publish no discoverable settings, including Google Workspace and Microsoft-hosted ones, so for those domains list their IMAP server, e.g. `ALLOWED_IMAP_HOSTS=imap.gmail.com` or `ALLOWED_IMAP_HOSTS=mail.example.com`.
+
+To set a domain's server yourself, for example when it publishes no discoverable settings or when the server must not make outbound lookups, use `MAIL_PRESETS`. No ISPDB or DNS SRV lookup is made for these domains, and users only enter their address and password:
+```bash
+MAIL_PRESETS='{"example.com":{"imapHost":"mail.example.net","imapPort":993,"imapSecurity":"tls","smtpHost":"mail.example.net","smtpPort":587,"smtpSecurity":"starttls"}}'
+```
+Security is `tls`, `starttls` or `none`. Add `"autoSavesSent":true` if the provider stores sent mail itself. The allowlists above still apply to these servers.
 
 **Upgrading from an earlier version:** accounts created before this rule are re-confirmed at their next sign-in. They keep working if their IMAP host matches a built-in preset, is listed in `ALLOWED_IMAP_HOSTS`, or matches what discovery finds now. Otherwise sign-in and AI access are refused until you list the host. Before listing a host, check that it is your users' real server:
 ```bash

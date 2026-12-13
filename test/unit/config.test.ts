@@ -34,6 +34,21 @@ describe('loadConfig', () => {
     expect(() => loadConfig(testEnv({ ALLOWED_REDIRECT_URIS: 'not a url' }))).toThrow(/ALLOWED_REDIRECT_URIS/);
   });
 
+  it('reads MAIL_PRESETS, lowercases domains and defaults autoSavesSent', () => {
+    expect(loadConfig(testEnv()).mailPresets).toEqual({});
+    const preset = { imapHost: 'mail.x.net', imapPort: 993, imapSecurity: 'tls', smtpHost: 'mail.x.net', smtpPort: 587, smtpSecurity: 'starttls' };
+    const c = loadConfig(testEnv({ MAIL_PRESETS: JSON.stringify({ 'Example.COM': preset }) }));
+    expect(c.mailPresets).toEqual({ 'example.com': { ...preset, autoSavesSent: false } });
+  });
+
+  it('rejects malformed MAIL_PRESETS', () => {
+    const preset = { imapHost: 'mail.x.net', imapPort: 993, imapSecurity: 'tls', smtpHost: 'mail.x.net', smtpPort: 587, smtpSecurity: 'starttls' };
+    expect(() => loadConfig(testEnv({ MAIL_PRESETS: '{oops' }))).toThrow(/valid JSON/);
+    expect(() => loadConfig(testEnv({ MAIL_PRESETS: JSON.stringify({ 'x.org': { ...preset, imapPort: 70000 } }) }))).toThrow(/x\.org\.imapPort/);
+    expect(() => loadConfig(testEnv({ MAIL_PRESETS: JSON.stringify({ 'x.org': { ...preset, smtpSecurity: 'ssl' } }) }))).toThrow(/MAIL_PRESETS/);
+    expect(() => loadConfig(testEnv({ MAIL_PRESETS: JSON.stringify({ 'x.org': { ...preset, imapHsot: 'typo' } }) }))).toThrow(/MAIL_PRESETS/);
+  });
+
   it('requires PUBLIC_URL', () => {
     expect(() => loadConfig(testEnv({ PUBLIC_URL: undefined }))).toThrow(ConfigError);
   });

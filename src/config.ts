@@ -1,5 +1,6 @@
+import { z } from 'zod';
 import { isPermissionLevel, PERMISSION_LEVELS } from './mcp/levels.js';
-import type { PermissionLevel } from './types.js';
+import type { MailServerSettings, PermissionLevel } from './types.js';
 
 export interface Config {
   publicUrl: URL;
@@ -8,6 +9,8 @@ export interface Config {
   allowedEmailDomains: string[];
   allowedImapHosts: string[];
   allowPrivateHosts: boolean;
+  /** Administrator-set server settings per email domain; they replace auto-discovery for those domains. */
+  mailPresets: Record<string, MailServerSettings>;
   /** Exact OAuth redirect URIs a client may register; empty means any (open dynamic registration). */
   allowedRedirectUris: string[];
   /** Highest permission level any user may have; a higher stored choice is treated as this level. */
@@ -27,6 +30,39 @@ function list(value: string | undefined): string[] {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+}
+
+const security = z.enum(['tls', 'starttls', 'none']);
+const port = z.number().int().min(1).max(65535);
+const presetsSchema = z.record(
+  z.string().min(1),
+  z
+    .object({
+      imapHost: z.string().min(1),
+      imapPort: port,
+      imapSecurity: security,
+      smtpHost: z.string().min(1),
+      smtpPort: port,
+      smtpSecurity: security,
+      autoSavesSent: z.boolean().default(false),
+    })
+    .strict(),
+);
+
+function mailPresets(value: string | undefined): Record<string, MailServerSettings> {
+  if (!value?.trim()) return {};
+  let json: unknown;
+  try {
+    json = JSON.parse(value);
+  } catch {
+    throw new ConfigError('MAIL_PRESETS must be valid JSON');
+  }
+  const parsed = presetsSchema.safeParse(json);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new ConfigError(`MAIL_PRESETS is invalid at ${issue.path.join('.') || '(root)'}: ${issue.message}`);
+  }
+  return Object.fromEntries(Object.entries(parsed.data).map(([domain, settings]) => [domain.trim().toLowerCase(), settings]));
 }
 
 function positiveInt(name: string, value: string | undefined, fallback: number): number {
@@ -88,6 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmailDomains,
     allowedImapHosts,
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
+    mailPresets: mailPresets(env.MAIL_PRESETS),
     allowedRedirectUris,
     maxPermissionLevel,
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
